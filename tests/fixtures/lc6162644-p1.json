@@ -1,0 +1,151 @@
+{
+ "source": "lieder/scores/Zumsteeg,_Emilie/6_Lieder,_Op.4/3_Religion/lc6162644.mscx",
+ "tests": "a start-repeat barline",
+ "space": 3.685,
+ "notes": [
+  {
+   "x": 132.18,
+   "staff_bottom": 264.95,
+   "name": "Eb",
+   "optional": false
+  },
+  {
+   "x": 196.14,
+   "staff_bottom": 264.95,
+   "name": "Eb",
+   "optional": false
+  },
+  {
+   "x": 295.51,
+   "staff_bottom": 264.95,
+   "name": "D",
+   "optional": false
+  },
+  {
+   "x": 362.01,
+   "staff_bottom": 264.95,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 432.39,
+   "staff_bottom": 264.95,
+   "name": "F",
+   "optional": false
+  },
+  {
+   "x": 496.36,
+   "staff_bottom": 264.95,
+   "name": "D",
+   "optional": false
+  },
+  {
+   "x": 67.44,
+   "staff_bottom": 428.2,
+   "name": "Eb",
+   "optional": false
+  },
+  {
+   "x": 141.21,
+   "staff_bottom": 428.2,
+   "name": "Ab",
+   "optional": false
+  },
+  {
+   "x": 279.18,
+   "staff_bottom": 428.2,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 344.76,
+   "staff_bottom": 428.2,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 428.76,
+   "staff_bottom": 428.2,
+   "name": "A",
+   "optional": false
+  },
+  {
+   "x": 494.33,
+   "staff_bottom": 428.2,
+   "name": "Ab",
+   "optional": false
+  },
+  {
+   "x": 67.44,
+   "staff_bottom": 589.96,
+   "name": "G",
+   "optional": false
+  },
+  {
+   "x": 318.04,
+   "staff_bottom": 589.96,
+   "name": "Gb",
+   "optional": false
+  },
+  {
+   "x": 68.59,
+   "staff_bottom": 759.21,
+   "name": "F",
+   "optional": false
+  },
+  {
+   "x": 133.01,
+   "staff_bottom": 759.21,
+   "name": "F",
+   "optional": false
+  },
+  {
+   "x": 176.11,
+   "staff_bottom": 759.21,
+   "name": "C",
+   "optional": true
+  },
+  {
+   "x": 221.48,
+   "staff_bottom": 759.21,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 237.58,
+   "staff_bottom": 759.21,
+   "name": "Bb",
+   "optional": true
+  },
+  {
+   "x": 308.69,
+   "staff_bottom": 759.21,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 357.59,
+   "staff_bottom": 759.21,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 390.71,
+   "staff_bottom": 759.21,
+   "name": "Gb",
+   "optional": true
+  },
+  {
+   "x": 429.56,
+   "staff_bottom": 759.21,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 504.23,
+   "staff_bottom": 759.21,
+   "name": "Bb",
+   "optional": false
+  }
+ ]
+}

@@ -1,0 +1,187 @@
+{
+ "source": "lieder/scores/Wolf,_Hugo/Eichendorff-Lieder/11_Lieber_Alles/lc4945807.mscx",
+ "tests": "five flats; a flat tied over the barline",
+ "space": 3.866,
+ "notes": [
+  {
+   "x": 222.75,
+   "staff_bottom": 251.17,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 362.05,
+   "staff_bottom": 251.17,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 85.7,
+   "staff_bottom": 410.05,
+   "name": "D",
+   "optional": false
+  },
+  {
+   "x": 109.75,
+   "staff_bottom": 410.05,
+   "name": "D",
+   "optional": false
+  },
+  {
+   "x": 157.85,
+   "staff_bottom": 410.05,
+   "name": "Eb",
+   "optional": false
+  },
+  {
+   "x": 181.92,
+   "staff_bottom": 410.05,
+   "name": "Eb",
+   "optional": false
+  },
+  {
+   "x": 263.19,
+   "staff_bottom": 410.05,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 287.25,
+   "staff_bottom": 410.05,
+   "name": "B",
+   "optional": false
+  },
+  {
+   "x": 311.3,
+   "staff_bottom": 410.05,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 335.35,
+   "staff_bottom": 410.05,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 359.4,
+   "staff_bottom": 410.05,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 389.3,
+   "staff_bottom": 410.05,
+   "name": "Eb",
+   "optional": false
+  },
+  {
+   "x": 417.92,
+   "staff_bottom": 410.05,
+   "name": "Eb",
+   "optional": false
+  },
+  {
+   "x": 496.55,
+   "staff_bottom": 410.05,
+   "name": "D",
+   "optional": false
+  },
+  {
+   "x": 544.67,
+   "staff_bottom": 410.05,
+   "name": "A",
+   "optional": true
+  },
+  {
+   "x": 61.65,
+   "staff_bottom": 579.74,
+   "name": "D",
+   "optional": false
+  },
+  {
+   "x": 222.02,
+   "staff_bottom": 579.74,
+   "name": "B",
+   "optional": false
+  },
+  {
+   "x": 330.45,
+   "staff_bottom": 579.74,
+   "name": "E",
+   "optional": false
+  },
+  {
+   "x": 356.42,
+   "staff_bottom": 579.74,
+   "name": "E",
+   "optional": false
+  },
+  {
+   "x": 382.39,
+   "staff_bottom": 579.74,
+   "name": "E",
+   "optional": false
+  },
+  {
+   "x": 490.82,
+   "staff_bottom": 579.74,
+   "name": "D",
+   "optional": false
+  },
+  {
+   "x": 542.75,
+   "staff_bottom": 579.74,
+   "name": "E",
+   "optional": false
+  },
+  {
+   "x": 83.19,
+   "staff_bottom": 757.94,
+   "name": "F#",
+   "optional": false
+  },
+  {
+   "x": 104.37,
+   "staff_bottom": 757.94,
+   "name": "F#",
+   "optional": false
+  },
+  {
+   "x": 125.54,
+   "staff_bottom": 757.94,
+   "name": "F#",
+   "optional": false
+  },
+  {
+   "x": 214.79,
+   "staff_bottom": 757.94,
+   "name": "B",
+   "optional": false
+  },
+  {
+   "x": 278.32,
+   "staff_bottom": 757.94,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 356.99,
+   "staff_bottom": 757.94,
+   "name": "A",
+   "optional": false
+  },
+  {
+   "x": 420.5,
+   "staff_bottom": 757.94,
+   "name": "A",
+   "optional": false
+  },
+  {
+   "x": 484.02,
+   "staff_bottom": 757.94,
+   "name": "A",
+   "optional": false
+  }
+ ]
+}

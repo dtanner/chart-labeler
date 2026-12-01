@@ -2,7 +2,7 @@ import numpy as np
 import pymupdf
 import pytest
 
-from chart_labeler.cli import CAP_HEIGHT, FONT, _jobs, _place
+from chart_labeler.cli import CAP_HEIGHT, FONT, _jobs, _place, work_dir
 from chart_labeler.label import Label
 
 UNIT = 10.0
@@ -72,3 +72,26 @@ def test_default_output_is_beside_the_input(tmp_path):
     a = tmp_path / "song.pdf"
     a.write_bytes(b"")
     assert _jobs([a], None) == [(a, tmp_path / "song (bass notes).pdf")]
+
+
+def test_linear_output_goes_to_a_linear_folder_beside_the_input(tmp_path):
+    a = tmp_path / "song (bass notes).pdf"
+    a.write_bytes(b"")
+    assert _jobs([a], None, linear=True) == [(a, tmp_path / "linear" / "song.pdf")]
+    assert _jobs([a], tmp_path / "out", linear=True) == [(a, tmp_path / "out" / "song.pdf")]
+
+
+def test_linear_outputs_of_a_chart_and_its_labelled_copy_would_clash(tmp_path):
+    for name in ("song.pdf", "song (bass notes).pdf"):
+        (tmp_path / name).write_bytes(b"")
+    with pytest.raises(SystemExit, match="both be written"):
+        _jobs([tmp_path / "song.pdf", tmp_path / "song (bass notes).pdf"], None, linear=True)
+
+
+def test_work_folder_depends_on_the_chart_and_the_reading_options(tmp_path):
+    a, b = tmp_path / "a.pdf", tmp_path / "b.pdf"
+    a.write_bytes(b"one")
+    b.write_bytes(b"two")
+    assert work_dir(a, False, False) == work_dir(a, False, False)
+    assert len({work_dir(a, False, False), work_dir(b, False, False),
+                work_dir(a, True, False), work_dir(a, False, True)}) == 4

@@ -3,6 +3,8 @@
 # requires-python = ">=3.13"
 # dependencies = [
 #     "homr[cpu]>=0.7.1,<0.8",
+#     "numpy>=2",
+#     "pillow>=11",
 #     "pymupdf>=1.24",
 # ]
 # ///

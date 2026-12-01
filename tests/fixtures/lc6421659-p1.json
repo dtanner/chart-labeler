@@ -1,0 +1,121 @@
+{
+ "source": "lieder/scores/Lehmann,_Liza/Bird_Songs/3_The_Yellowhammer/lc6421659.mscx",
+ "tests": "whole notes held under moving notes of the other voice",
+ "space": 4.535,
+ "notes": [
+  {
+   "x": 205.19,
+   "staff_bottom": 325.35,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 289.0,
+   "staff_bottom": 325.35,
+   "name": "F",
+   "optional": false
+  },
+  {
+   "x": 380.5,
+   "staff_bottom": 325.35,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 464.32,
+   "staff_bottom": 325.35,
+   "name": "F",
+   "optional": false
+  },
+  {
+   "x": 72.22,
+   "staff_bottom": 538.77,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 133.37,
+   "staff_bottom": 538.77,
+   "name": "A",
+   "optional": true
+  },
+  {
+   "x": 194.52,
+   "staff_bottom": 538.77,
+   "name": "F",
+   "optional": false
+  },
+  {
+   "x": 255.67,
+   "staff_bottom": 538.77,
+   "name": "D",
+   "optional": true
+  },
+  {
+   "x": 324.49,
+   "staff_bottom": 538.77,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 385.64,
+   "staff_bottom": 538.77,
+   "name": "G",
+   "optional": true
+  },
+  {
+   "x": 446.79,
+   "staff_bottom": 538.77,
+   "name": "F",
+   "optional": false
+  },
+  {
+   "x": 72.22,
+   "staff_bottom": 752.46,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 133.55,
+   "staff_bottom": 752.46,
+   "name": "A",
+   "optional": true
+  },
+  {
+   "x": 194.89,
+   "staff_bottom": 752.46,
+   "name": "F",
+   "optional": false
+  },
+  {
+   "x": 323.74,
+   "staff_bottom": 752.46,
+   "name": "F",
+   "optional": false
+  },
+  {
+   "x": 385.07,
+   "staff_bottom": 752.46,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 415.74,
+   "staff_bottom": 752.46,
+   "name": "A",
+   "optional": false
+  },
+  {
+   "x": 446.4,
+   "staff_bottom": 752.46,
+   "name": "Eb",
+   "optional": false
+  },
+  {
+   "x": 477.09,
+   "staff_bottom": 752.46,
+   "name": "F",
+   "optional": false
+  }
+ ]
+}

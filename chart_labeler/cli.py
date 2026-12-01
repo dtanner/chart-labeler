@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import os
+import pickle
 import sys
 import tempfile
 from pathlib import Path
@@ -19,6 +22,9 @@ from chart_labeler.label import (
     merge_readings,
 )
 from chart_labeler.omr import prepare, read_page
+from chart_labeler.vector import read_document
+
+LABELLED_SUFFIX = " (bass notes)"
 
 # Each page is read once per resolution; the readings then vote.
 RESOLUTIONS = (200, 150, 260)
@@ -135,10 +141,12 @@ def _warn(text: str) -> None:
 
 
 def read_labels(doc: pymupdf.Document, resolutions=RESOLUTIONS, progress=None,
-                all_voices: bool = False, read=read_page, warn=_warn) -> list[list[Label]]:
+                all_voices: bool = False, read=read_page, warn=_warn,
+                keep_staffs: dict | None = None) -> list[list[Label]]:
     """Reads the whole document once per resolution and returns voted labels per page.
 
     A page that fails to read is left unlabelled in that reading, with a warning.
+    keep_staffs, when given, receives the first reading's staves per page number.
     """
     runs: list[list[list[Label]]] = []  # run -> page -> labels
     with tempfile.TemporaryDirectory() as tmp:
@@ -155,6 +163,8 @@ def read_labels(doc: pymupdf.Document, resolutions=RESOLUTIONS, progress=None,
                 except Exception as error:
                     warn(f"page {number} could not be read at {dpi} dpi: {type(error).__name__}: {error}")
                     staffs = []
+                if keep_staffs is not None and run == 0:
+                    keep_staffs[number] = staffs
                 page_staffs = [labels_for_staff(s, all_voices) for s in staffs]
                 staffs_in_order.extend(page_staffs)
                 pages.append([l for s in page_staffs for l in s.labels])
@@ -163,32 +173,51 @@ def read_labels(doc: pymupdf.Document, resolutions=RESOLUTIONS, progress=None,
     return [merge_readings([run[p] for run in runs]) for p in range(doc.page_count)]
 
 
-def label_pdf(src: Path, dst: Path, fast: bool = False, all_voices: bool = False) -> list[list[Label]]:
+def label_pdf(src: Path, dst: Path, fast: bool = False, all_voices: bool = False,
+              keep_staffs: dict | None = None) -> list[list[Label]]:
+    """Labels src into dst. A PDF whose music is drawn with a music font (exported from
+    notation software) is read from the font; any other is read by the recognition models.
+
+    keep_staffs receives the recognition's staves per page, and stays empty for a PDF read
+    from its font.
+    """
     doc = pymupdf.open(src)
-    resolutions = FAST_RESOLUTIONS if fast else RESOLUTIONS
+    pages = read_document(doc, all_voices)
+    if pages is not None:
+        print("  read from the PDF's music font", file=sys.stderr)
+    else:
+        _prepare()
+        resolutions = FAST_RESOLUTIONS if fast else RESOLUTIONS
 
-    def progress(run: int, number: int) -> None:
-        print(f"\r  reading {run + 1} of {len(resolutions)}: page {number}/{doc.page_count}   ",
-              end="", file=sys.stderr, flush=True)
+        def progress(run: int, number: int) -> None:
+            print(f"\r  reading {run + 1} of {len(resolutions)}: page {number}/{doc.page_count}   ",
+                  end="", file=sys.stderr, flush=True)
 
-    pages = read_labels(doc, resolutions, progress, all_voices)
-    print(file=sys.stderr)
+        pages = read_labels(doc, resolutions, progress, all_voices, keep_staffs=keep_staffs)
+        print(file=sys.stderr)
     for page, labels in zip(doc, pages):
         _draw(page, labels)
     doc.save(dst, garbage=3, deflate=True)
     return pages
 
 
-def _jobs(sources: list[Path], output: Path | None) -> list[tuple[Path, Path]]:
+def song_name(src: Path) -> str:
+    """The input's name without chart-labeler's own suffix."""
+    return src.stem.removesuffix(LABELLED_SUFFIX)
+
+
+def _jobs(sources: list[Path], output: Path | None, linear: bool = False) -> list[tuple[Path, Path]]:
     """Pairs every input with its output file, or exits before any work is done."""
     jobs = []
     for src in sources:
         if not src.is_file():
             sys.exit(f"Not a file: {src}")
-        if output is None:
-            dst = src.with_name(f"{src.stem} (bass notes).pdf")
+        if linear:
+            dst = (output or src.parent / "linear") / f"{song_name(src)}.pdf"
+        elif output is None:
+            dst = src.with_name(f"{src.stem}{LABELLED_SUFFIX}.pdf")
         elif output.is_dir() or len(sources) > 1:
-            dst = output / f"{src.stem} (bass notes).pdf"
+            dst = output / f"{src.stem}{LABELLED_SUFFIX}.pdf"
         else:
             dst = output
         jobs.append((src, dst))
@@ -199,9 +228,98 @@ def _jobs(sources: list[Path], output: Path | None) -> list[tuple[Path, Path]]:
             sys.exit(f"The output {dst} would overwrite an input file; choose another -o")
         if dst.resolve() in seen:
             sys.exit(f"{seen[dst.resolve()]} and {src} would both be written to {dst}; "
-                     "label them into different folders")
+                     "write them into different folders")
         seen[dst.resolve()] = src
     return jobs
+
+
+def cache_root() -> Path:
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Caches" / "chart-labeler"
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "chart-labeler"
+
+
+def work_dir(src: Path, fast: bool, all_voices: bool) -> Path:
+    """Where the intermediate files of one input live: same chart and options, same folder."""
+    digest = hashlib.sha256(src.read_bytes())
+    digest.update(f"fast={fast} all_voices={all_voices}".encode())
+    return cache_root() / digest.hexdigest()[:24]
+
+
+def _report_labels(pages: list[list[Label]]) -> None:
+    total = sum(len(p) for p in pages)
+    if total == 0:
+        print("  No bass-clef notes were found in this chart.", file=sys.stderr)
+        return
+    doubtful = [(n, l) for n, p in enumerate(pages, start=1) for l in p if not l.verified]
+    print(f"  {total} bass notes labelled: {total - len(doubtful)} in red (checks agreed), "
+          f"{len(doubtful)} in orange (less certain)", file=sys.stderr)
+    for number, label in doubtful:
+        print(f"    page {number}: {label.text} - {label.why}", file=sys.stderr)
+
+
+def _labelled_copy(src: Path, work: Path, fast: bool, all_voices: bool) -> tuple[Path, dict]:
+    """The labelled chart and homr's staves per page (in points), read once and kept in the
+    work folder for later runs."""
+    labelled, staves = work / "labelled.pdf", work / "staves.pkl"
+    if labelled.exists() and staves.exists():
+        print("  using the labels read on an earlier run", file=sys.stderr)
+        return labelled, pickle.loads(staves.read_bytes())
+    work.mkdir(parents=True, exist_ok=True)
+    part = work / "labelled.part.pdf"
+    kept: dict = {}
+    _report_labels(label_pdf(src, part, fast=fast, all_voices=all_voices, keep_staffs=kept))
+    staves.write_bytes(pickle.dumps(kept))
+    part.replace(labelled)
+    return labelled, kept
+
+
+def _linear(jobs: list[tuple[Path, Path]], spec_path: Path | None, fast: bool, all_voices: bool) -> None:
+    from chart_labeler.linear import SpecError, linearize, parse
+
+    spec = None
+    if spec_path is not None:
+        try:
+            spec = parse(spec_path.read_text())
+        except OSError as error:
+            sys.exit(f"Could not read the spec {spec_path}: {error.strerror}")
+        except SpecError as error:
+            sys.exit(f"{spec_path}: {error}")
+    for src, dst in jobs:
+        print(f"Reading {src.name}", file=sys.stderr)
+        work = work_dir(src, fast, all_voices)
+        labelled, staves = _labelled_copy(src, work, fast, all_voices)
+        try:
+            result = linearize(labelled, dst, spec, song_name(src), work, staves)
+        except SpecError as error:
+            sys.exit(f"{spec_path}: {error}")
+        print(f"Wrote {dst} ({result.pages} pages{', read as a scan' if result.scan else ''})", file=sys.stderr)
+        if result.fixed:
+            print(f"  {len(result.fixed)} crop{'s' if len(result.fixed) > 1 else ''} made taller "
+                  "to keep lyrics and note names whole", file=sys.stderr)
+        for issue in result.problems:
+            print(f"  Check page {issue.page}, line {issue.system + 1} of the original: "
+                  f"{issue.kind} may be cut off ({issue.text[:50]})", file=sys.stderr)
+        if result.draft_spec is None:
+            continue
+        if result.jumps:
+            print("  Play order worked out from the chart's marks; each jump is a blue line:", file=sys.stderr)
+            for jump in result.jumps:
+                print(f"    {jump}", file=sys.stderr)
+        else:
+            print("  No repeats or jumps were found, so it plays straight through.", file=sys.stderr)
+        for note in result.notes:
+            print(f"  Check: {note}", file=sys.stderr)
+        print(f"  If the order is wrong, correct {result.draft_spec}\n"
+              f"  (the pages in {result.previews[0].parent if result.previews else work} show the numbers)\n"
+              "  and run again with --spec pointing at it.", file=sys.stderr)
+
+
+def _prepare() -> None:
+    try:
+        prepare()
+    except Exception as error:
+        sys.exit(f"Could not load the recognition models: {type(error).__name__}: {error}")
 
 
 def main() -> None:
@@ -209,33 +327,35 @@ def main() -> None:
     parser.add_argument("pdf", nargs="+", type=Path, help="chart PDF(s) to label")
     parser.add_argument("-o", "--output", type=Path,
                         help="output file (single input) or directory; "
-                             "default: '<name> (bass notes).pdf' beside the input")
+                             "default: '<name> (bass notes).pdf' beside the input. "
+                             "With --linear always a directory, by default 'linear' beside the input")
     parser.add_argument("--fast", action="store_true",
                         help="read each page once instead of three times (quicker, fewer checks)")
     parser.add_argument("--all-voices", action="store_true",
                         help="also label notes played above a held bass note "
                              "(by default only the held note is labelled)")
+    parser.add_argument("--linear", action="store_true",
+                        help="write a linear chart instead: the labelled bass and vocal lines "
+                             "in the order they are played, with repeats and jumps written out")
+    parser.add_argument("--spec", type=Path,
+                        help="with --linear: the play-order file to follow (one input only)")
     args = parser.parse_args()
-    jobs = _jobs(args.pdf, args.output)
-    try:
-        prepare()
-    except Exception as error:
-        sys.exit(f"Could not load the recognition models: {type(error).__name__}: {error}")
+    if args.spec and not args.linear:
+        parser.error("--spec goes with --linear")
+    if args.spec and len(args.pdf) > 1:
+        parser.error("--spec describes one chart; give one PDF with it")
+    if args.linear and args.output and args.output.suffix.lower() == ".pdf":
+        parser.error("with --linear, -o is the folder to write into")
+    jobs = _jobs(args.pdf, args.output, linear=args.linear)
+    if args.linear:
+        _linear(jobs, args.spec, args.fast, args.all_voices)
+        return
     for src, dst in jobs:
         dst.parent.mkdir(parents=True, exist_ok=True)
         print(f"Reading {src.name}", file=sys.stderr)
         pages = label_pdf(src, dst, fast=args.fast, all_voices=args.all_voices)
-        total = sum(len(p) for p in pages)
         print(f"Wrote {dst}", file=sys.stderr)
-        if total == 0:
-            print("  No bass-clef notes were found in this chart.", file=sys.stderr)
-            continue
-        doubtful = [(n, l) for n, p in enumerate(pages, start=1) for l in p if not l.verified]
-        print(f"  {total} bass notes labelled: {total - len(doubtful)} in red (checks agreed), "
-              f"{len(doubtful)} in orange (less certain)", file=sys.stderr)
-        if doubtful:
-            for number, label in doubtful:
-                print(f"    page {number}: {label.text} - {label.why}", file=sys.stderr)
+        _report_labels(pages)
 
 
 if __name__ == "__main__":

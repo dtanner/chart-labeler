@@ -5,6 +5,8 @@ requires-python = ">=3.13"
 [manifest]
 requirements = [
     { name = "homr", extras = ["cpu"], specifier = ">=0.7.1,<0.8" },
+    { name = "numpy", specifier = ">=2" },
+    { name = "pillow", specifier = ">=11" },
     { name = "pymupdf", specifier = ">=1.24" },
 ]
 

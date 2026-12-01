@@ -1,0 +1,379 @@
+{
+ "source": "lieder/scores/Schumann,_Robert/Myrthen,_Op.25/08_Talismane/lc6910703.mscx",
+ "tests": "accidentals stacked beside seconds; a natural after flats",
+ "space": 3.685,
+ "notes": [
+  {
+   "x": 103.86,
+   "staff_bottom": 242.59,
+   "name": "B",
+   "optional": false
+  },
+  {
+   "x": 139.21,
+   "staff_bottom": 242.59,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 248.04,
+   "staff_bottom": 242.59,
+   "name": "B",
+   "optional": false
+  },
+  {
+   "x": 277.58,
+   "staff_bottom": 242.59,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 307.11,
+   "staff_bottom": 242.59,
+   "name": "F",
+   "optional": false
+  },
+  {
+   "x": 342.09,
+   "staff_bottom": 242.59,
+   "name": "G",
+   "optional": false
+  },
+  {
+   "x": 371.63,
+   "staff_bottom": 242.59,
+   "name": "G",
+   "optional": false
+  },
+  {
+   "x": 436.16,
+   "staff_bottom": 242.59,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 465.69,
+   "staff_bottom": 242.59,
+   "name": "B",
+   "optional": false
+  },
+  {
+   "x": 495.23,
+   "staff_bottom": 242.59,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 524.76,
+   "staff_bottom": 242.59,
+   "name": "E",
+   "optional": false
+  },
+  {
+   "x": 68.59,
+   "staff_bottom": 420.08,
+   "name": "G",
+   "optional": false
+  },
+  {
+   "x": 101.31,
+   "staff_bottom": 420.08,
+   "name": "A",
+   "optional": false
+  },
+  {
+   "x": 169.08,
+   "staff_bottom": 420.08,
+   "name": "D",
+   "optional": false
+  },
+  {
+   "x": 200.23,
+   "staff_bottom": 420.08,
+   "name": "C#",
+   "optional": false
+  },
+  {
+   "x": 231.38,
+   "staff_bottom": 420.08,
+   "name": "D",
+   "optional": false
+  },
+  {
+   "x": 262.53,
+   "staff_bottom": 420.08,
+   "name": "F",
+   "optional": false
+  },
+  {
+   "x": 299.13,
+   "staff_bottom": 420.08,
+   "name": "G",
+   "optional": false
+  },
+  {
+   "x": 330.28,
+   "staff_bottom": 420.08,
+   "name": "G",
+   "optional": false
+  },
+  {
+   "x": 366.89,
+   "staff_bottom": 420.08,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 398.04,
+   "staff_bottom": 420.08,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 413.61,
+   "staff_bottom": 420.08,
+   "name": "B",
+   "optional": false
+  },
+  {
+   "x": 429.19,
+   "staff_bottom": 420.08,
+   "name": "A",
+   "optional": false
+  },
+  {
+   "x": 476.13,
+   "staff_bottom": 420.08,
+   "name": "Ab",
+   "optional": false
+  },
+  {
+   "x": 491.71,
+   "staff_bottom": 420.08,
+   "name": "G",
+   "optional": false
+  },
+  {
+   "x": 515.36,
+   "staff_bottom": 420.08,
+   "name": "F",
+   "optional": false
+  },
+  {
+   "x": 530.93,
+   "staff_bottom": 420.08,
+   "name": "E",
+   "optional": false
+  },
+  {
+   "x": 67.33,
+   "staff_bottom": 597.93,
+   "name": "D",
+   "optional": false
+  },
+  {
+   "x": 81.99,
+   "staff_bottom": 597.93,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 96.64,
+   "staff_bottom": 597.93,
+   "name": "Cb",
+   "optional": false
+  },
+  {
+   "x": 111.31,
+   "staff_bottom": 597.93,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 147.59,
+   "staff_bottom": 597.93,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 162.24,
+   "staff_bottom": 597.93,
+   "name": "G",
+   "optional": true
+  },
+  {
+   "x": 187.08,
+   "staff_bottom": 597.93,
+   "name": "Bb",
+   "optional": false
+  },
+  {
+   "x": 201.73,
+   "staff_bottom": 597.93,
+   "name": "Bb",
+   "optional": true
+  },
+  {
+   "x": 235.08,
+   "staff_bottom": 597.93,
+   "name": "Eb",
+   "optional": false
+  },
+  {
+   "x": 249.73,
+   "staff_bottom": 597.93,
+   "name": "Eb",
+   "optional": false
+  },
+  {
+   "x": 264.39,
+   "staff_bottom": 597.93,
+   "name": "D",
+   "optional": false
+  },
+  {
+   "x": 279.04,
+   "staff_bottom": 597.93,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 315.91,
+   "staff_bottom": 597.93,
+   "name": "B",
+   "optional": false
+  },
+  {
+   "x": 345.81,
+   "staff_bottom": 597.93,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 365.36,
+   "staff_bottom": 597.93,
+   "name": "A",
+   "optional": true
+  },
+  {
+   "x": 398.73,
+   "staff_bottom": 597.93,
+   "name": "G",
+   "optional": false
+  },
+  {
+   "x": 413.39,
+   "staff_bottom": 597.93,
+   "name": "G",
+   "optional": false
+  },
+  {
+   "x": 428.04,
+   "staff_bottom": 597.93,
+   "name": "F#",
+   "optional": false
+  },
+  {
+   "x": 450.03,
+   "staff_bottom": 597.93,
+   "name": "F",
+   "optional": false
+  },
+  {
+   "x": 488.29,
+   "staff_bottom": 597.93,
+   "name": "D",
+   "optional": false
+  },
+  {
+   "x": 502.94,
+   "staff_bottom": 597.93,
+   "name": "B",
+   "optional": false
+  },
+  {
+   "x": 524.94,
+   "staff_bottom": 597.93,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 539.59,
+   "staff_bottom": 597.93,
+   "name": "A",
+   "optional": false
+  },
+  {
+   "x": 67.33,
+   "staff_bottom": 773.57,
+   "name": "G",
+   "optional": false
+  },
+  {
+   "x": 83.84,
+   "staff_bottom": 773.57,
+   "name": "G",
+   "optional": false
+  },
+  {
+   "x": 116.88,
+   "staff_bottom": 773.57,
+   "name": "B",
+   "optional": false
+  },
+  {
+   "x": 155.73,
+   "staff_bottom": 773.57,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 276.79,
+   "staff_bottom": 773.57,
+   "name": "B",
+   "optional": false
+  },
+  {
+   "x": 309.83,
+   "staff_bottom": 773.57,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 342.86,
+   "staff_bottom": 773.57,
+   "name": "F",
+   "optional": false
+  },
+  {
+   "x": 381.34,
+   "staff_bottom": 773.57,
+   "name": "G",
+   "optional": false
+  },
+  {
+   "x": 414.38,
+   "staff_bottom": 773.57,
+   "name": "G",
+   "optional": false
+  },
+  {
+   "x": 485.89,
+   "staff_bottom": 773.57,
+   "name": "C",
+   "optional": false
+  },
+  {
+   "x": 511.29,
+   "staff_bottom": 773.57,
+   "name": "E",
+   "optional": false
+  },
+  {
+   "x": 527.81,
+   "staff_bottom": 773.57,
+   "name": "G",
+   "optional": true
+  }
+ ]
+}

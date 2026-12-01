@@ -245,14 +245,18 @@ def _cached_read(image_path: str, scale: float):
     return staffs
 
 
-def _label(job: tuple[str, str, tuple[int, ...]]) -> list[list[dict]]:
+def _label(job: tuple[str, str, tuple[int, ...], bool]) -> list[list[dict]]:
     import pymupdf
 
     from chart_labeler.cli import read_labels
+    from chart_labeler.vector import read_document
 
-    song, variant, resolutions = job
+    song, variant, resolutions, homr = job
     doc = pymupdf.open(SONGS / song / f"{variant}.pdf")
-    return [[asdict(l) for l in page] for page in read_labels(doc, resolutions, read=_cached_read)]
+    pages = None if homr else read_document(doc)
+    if pages is None:
+        pages = read_labels(doc, resolutions, read=_cached_read)
+    return [[asdict(l) for l in page] for page in pages]
 
 
 def _unturn(label: dict, angle: float, width: float, height: float) -> tuple[float, float]:
@@ -343,7 +347,7 @@ def score(args) -> None:
 
     variants = ["score", "scan"] if args.scans else ["score"]
     resolutions = tuple(args.resolutions or RESOLUTIONS)
-    jobs = [(s.name, v, resolutions) for s in _songs() for v in variants if (s / f"{v}.pdf").exists()]
+    jobs = [(s.name, v, resolutions, args.homr) for s in _songs() for v in variants if (s / f"{v}.pdf").exists()]
     if args.only:
         jobs = [j for j in jobs if j[0] in args.only]
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
@@ -352,7 +356,7 @@ def score(args) -> None:
     for variant in variants:
         print(f"\n{variant}.pdf\n{'song':<12}" + "".join(f"{c:>14}" for c in COLUMNS))
         total = [0] * len(COLUMNS)
-        for (song, v, _), pages in zip(jobs, results):
+        for (song, v, _, _), pages in zip(jobs, results):
             if v != variant:
                 continue
             key = json.loads((SONGS / song / "key.json").read_text())
@@ -416,6 +420,8 @@ def main() -> None:
     p.add_argument("--workers", type=int, default=3)
     p.add_argument("--resolutions", type=int, nargs="*", help="dpi of each reading (default: the program's own)")
     p.add_argument("--only", nargs="*", help="song names to score")
+    p.add_argument("--homr", action="store_true",
+                   help="read PDFs with a music font by recognition too, instead of from the font")
     p.set_defaults(run=score)
     p = sub.add_parser("show")
     p.add_argument("--kinds", nargs="*", default=["wrong", "misplaced", "missed", "extra"])

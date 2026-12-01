@@ -33,12 +33,78 @@ chart-labeler "/path/to/song.pdf"
 This writes `song (bass notes).pdf` next to the original. The original is not
 changed. Several PDFs can be given at once; they are all checked before any is
 read. The first run also downloads the recognition models (about 250 MB). A 5-page song takes about 2 minutes.
+A PDF exported from notation software such as MuseScore takes about a second
+instead: its notes are read from the music font it is drawn with (below).
 
 Options:
 
 - `-o PATH` output file, or a directory when labelling several PDFs
 - `--all-voices` also label notes played above a held bass note
 - `--fast` read each page once instead of three times
+- `--linear` write a linear chart instead (below)
+- `--spec FILE` with `--linear`: the play order to follow
+
+## Linear charts
+
+Repeats, 1st and 2nd endings, D.S., D.C. and codas send the player back and
+forth through a chart. `--linear` writes the chart out in the order it is
+played, so it reads straight through from top to bottom:
+
+```sh
+chart-labeler --linear "/path/to/song.pdf"
+```
+
+This labels the bass notes and writes `linear/song.pdf` next to the original
+(or into the folder given with `-o`). Each line keeps the vocal staff with its
+lyrics, for cueing, and the piano bass staff with its note names; the piano's
+treble staff is dropped. A blue line marks each place where a jump was
+written out ("D.S. - back to the sign"). The labels are kept in a cache folder,
+so running it again on the same chart skips the slow reading step.
+
+The play order is worked out from the marks printed on the chart: repeat
+signs, 1st and 2nd endings, the segno and coda signs, and the words D.S. (or Dal Segno), D.C. (or Da Capo),
+To Coda, Coda, Fine, "play 3 times" and "repeat and fade". Repeat signs come
+from the music recognition (or the music font, for a PDF from notation
+software), endings and signs are found in the page image, and
+words are read from the PDF's text or, for scans, by OCR. The command lists
+each jump it wrote out, and anything it found but could not follow.
+
+It follows the usual rules: a repeat is played twice unless the chart says
+otherwise; after a D.S. or D.C., repeats already played are not taken again and
+the last ending is played. A page that repeats the first page's title (a
+separate part, say) is left out.
+
+After laying out the chart it checks every row: a lyric or a note name that
+the crop would cut off, or two rows that would show the same strip twice. It
+moves the crop's edge to fix that, and reports what it cannot fix (lyrics that
+run into the dropped piano staff, say).
+
+Hand-written marks are not read, and neither is a repeat count implied only
+by numbered verses. When the order is wrong, correct the spec the command
+saved (its path is printed, next to page previews marked with the page, system
+and bar numbers) and run again with `--spec` pointing at it. Spec lines look
+like this:
+
+```
+title: A Holly Jolly Christmas
+// page 2 system 0 through page 5 system 0
+2.0-5.0
+// a line starting with # becomes a blue label row
+# D.S. - back to the sign (m. 6)
+// page 2 system 1 from bar 1, through page 3 system 2
+2.1.1-3.2
+// a single bar: page 3 system 0 bar 0
+3.0.0
+```
+
+Systems and bars count from 0 on each page. The full format, including
+corrections for staves the detector missed, is described at the top of
+`chart_labeler/linear/spec.py`.
+
+The segno and coda signs are matched against images of them rendered from
+the Bravura, Leland, Finale Maestro, Finale Broadway, Gootville and MuseJazz
+music fonts, which are under the SIL Open Font License
+(`bench/make_sign_templates.py` makes them).
 
 ## What gets labelled
 
@@ -59,9 +125,22 @@ labels the moving notes too.
   Usually the note name is right and only its exact position could not be
   confirmed.
 
+## PDFs from notation software
+
+A PDF exported from MuseScore (or other software that draws music with a
+[SMuFL](https://www.smufl.org/) font such as Leland or Bravura) holds every
+notehead, clef and accidental as a character whose code says what it is, at
+the exact place it is printed. Such a PDF is read from that font, without the
+recognition models: each note's name follows from its height on the staff, the
+clef, the key signature, the accidentals earlier in the bar, and a tie from a
+note before it. Nothing is guessed, so every label is red. Notes above a held
+bass note are found from the stems, rests and note lengths, and left out as
+above.
+
 ## How it checks itself
 
-Recognition uses [homr](https://github.com/liebharc/homr). Each note must pass:
+Every other PDF (a scan, a photo, a PDF from a publisher's own software) is
+read by recognition. Recognition uses [homr](https://github.com/liebharc/homr). Each note must pass:
 
 1. The pitch the model reads has to coincide with a notehead found separately
    at the matching height on the staff.
@@ -111,6 +190,26 @@ the page. Every label is compared with the note printed there.
 scores to use in `bench-data/sample.txt`. The first `score` takes about half an
 hour; later runs reuse the stored recognition results and take a few minutes.
 The column to watch is `RED WRONG`: a wrong name printed as certain.
+The sample's PDFs come from MuseScore, so `score` reads them from their music
+font as the program does; `score --homr` reads them by recognition instead,
+which is how scans and other PDFs are read (the scan-like copies always are).
+
+`bench/linear_regress.py` rebuilds linear charts from specs kept in
+`bench-data/linear/` and compares them with charts already checked by eye.
+`bench/linear_check.py` runs the crop checks on those charts without the
+crop corrections written into their specs, and lists which corrections the
+checks found again. `bench/linear_draft.py` drafts the play order of those charts and compares it
+with their specs; `linear_draft.py lieder` does the same for the Lieder songs
+with repeats, against the order their MusicXML gives, and
+`linear_draft.py lieder --songs=bench-data/jumps` for twelve Lieder songs with
+D.S. or D.C. (two of them print no jump: theirs is hidden, for playback only).
+
+The tests use OpenScore Lieder scores (CC0; the embedded Leland font is under
+the SIL Open Font License), in `tests/fixtures`: pages of four of the
+benchmark's scores, to read note names from, and five whole songs with
+repeats, endings, D.S., D.C. and Fine, to draft the play order of.
+`bench/make_fixtures.py` writes them, with the notes each page's answer key
+expects and the order each song is played in.
 
 ## License
 
