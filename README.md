@@ -74,6 +74,9 @@ otherwise; after a D.S. or D.C., repeats already played are not taken again and
 the last ending is played. A page that repeats the first page's title (a
 separate part, say) is left out.
 
+The staves and barlines of a PDF from notation software are taken from the
+music it draws; on other PDFs and scans they are found in the page image.
+
 After laying out the chart it checks every row: a lyric or a note name that
 the crop would cut off, or two rows that would show the same strip twice. It
 moves the crop's edge to fix that, and reports what it cannot fix (lyrics that
@@ -203,6 +206,17 @@ with their specs; `linear_draft.py lieder` does the same for the Lieder songs
 with repeats, against the order their MusicXML gives, and
 `linear_draft.py lieder --songs=bench-data/jumps` for twelve Lieder songs with
 D.S. or D.C. (two of them print no jump: theirs is hidden, for playback only).
+
+```sh
+.venv/bin/python -I bench/linear_regress.py SOURCES APPROVED   # charts in SOURCES, checked ones in APPROVED
+.venv/bin/python -I bench/linear_check.py SOURCES
+.venv/bin/python -I bench/linear_draft.py read SOURCES          # homr's reading of each page, cached
+.venv/bin/python -I bench/linear_draft.py score SOURCES
+.venv/bin/python -I bench/linear_draft.py lieder [--homr] [--songs=bench-data/jumps]
+.venv/bin/python -I bench/make_fixtures.py                      # rewrite tests/fixtures
+```
+
+`SOURCES` holds the labelled charts named in `bench-data/linear/songs.tsv`.
 
 The tests use OpenScore Lieder scores (CC0; the embedded Leland font is under
 the SIL Open Font License), in `tests/fixtures`: pages of four of the

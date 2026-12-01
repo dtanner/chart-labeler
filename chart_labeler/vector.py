@@ -616,3 +616,41 @@ def repeat_signs(doc: pymupdf.Document) -> dict[int, list[tuple[str, float, floa
                     found.append((kind, float(x), (st.top + st.bot) / 2))
         out[number] = found
     return out
+
+
+def page_systems(page: pymupdf.Page) -> list[tuple[list[Staff], list[float]]] | None:
+    """The page's systems as its drawing gives them: their staves, top to bottom, and the
+    x of each barline (in points, the line that starts the system left out). None for a
+    page not drawn with a music font, or whose staves were not all found.
+
+    Staves belong to one system when a brace or a line at their left edge joins them. A
+    barline counts when it crosses most staves of the system.
+    """
+    read = read_page(page)
+    if read is None or not read.staves:
+        return None
+    staves = sorted(read.staves, key=lambda st: st.top)
+    groups: list[list[Staff]] = []
+    for st in staves:
+        last = groups[-1][-1] if groups else None
+        joined = last is not None and (
+            (last.braced_below and st.braced_above)
+            or any(abs(x - min(last.x0, st.x0)) < st.sp and y0 <= last.bot + 0.5 and y1 >= st.top - 0.5
+                   for x, y0, y1 in read.vertical))
+        if joined:
+            groups[-1].append(st)
+        else:
+            groups.append([st])
+    out = []
+    for group in groups:
+        sp = group[0].sp
+        start = min(st.x0 for st in group)
+        xs = sorted(x for st in group for x in st.barlines if x > start + sp)
+        bars: list[list[float]] = []  # barlines of the staves, one cluster per barline
+        for x in xs:
+            if bars and x - bars[-1][-1] < 0.5:
+                bars[-1].append(x)
+            else:
+                bars.append([x])
+        out.append((group, [sum(b) / len(b) for b in bars if 2 * len(b) >= len(group)]))
+    return out

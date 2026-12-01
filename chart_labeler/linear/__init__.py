@@ -17,9 +17,10 @@ from PIL import Image, ImageDraw, ImageFont
 from chart_labeler.linear.check import Issue, fix, page_words
 from chart_labeler.linear.compose import DPI, Chart
 from chart_labeler.linear.draft import draft, page_text, staves_in_pixels
-from chart_labeler.linear.layout import dark_mask, deskew, find_scan_staves, find_staves, scan_dark, skew_angle
+from chart_labeler.linear.layout import (dark_mask, deskew, find_scan_staves, find_staves, scan_dark, skew_angle,
+                                         systems_in_pixels)
 from chart_labeler.linear.spec import Label, Spec, SpecError, parse
-from chart_labeler.vector import repeat_signs
+from chart_labeler.vector import page_systems, repeat_signs
 
 __all__ = ["Result", "SpecError", "linearize", "parse"]
 
@@ -42,6 +43,10 @@ def render_pages(doc: pymupdf.Document) -> dict[int, Image.Image]:
         pix = page.get_pixmap(dpi=DPI, alpha=False)
         out[number] = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
         out[number].info["vector"] = not _is_raster(page)
+        # A page drawn with a music font gives its staves and barlines exactly (layout.detect_page).
+        drawn = page_systems(page) if out[number].info["vector"] else None
+        if drawn:
+            out[number].info["systems"] = systems_in_pixels(drawn, DPI / 72)
     return out
 
 

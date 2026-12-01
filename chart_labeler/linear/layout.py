@@ -3,7 +3,10 @@
 Coordinates are pixels of the page image. A system is a group of staves played
 together (vocal + piano, say), joined at the left by a brace or barline.
 
-Born-digital pages have straight staff lines that run across the page, so a
+A page drawn with a music font (from notation software) gives its staves and
+barlines exactly; render_pages finds them in the PDF's drawing
+(chart_labeler.vector.page_systems) and detect_page takes them from there.
+Other born-digital pages have straight staff lines that run across the page, so a
 staff line is a row that is mostly ink. Scanned pages curve, so scan staves are
 found from central strips and measured outwards.
 """
@@ -135,7 +138,31 @@ def barlines(m: np.ndarray, system: System) -> list[tuple[int, int]]:
     return out
 
 
+def systems_in_pixels(drawn: list, k: float) -> list[System]:
+    """Systems from a page's drawing (chart_labeler.vector.page_systems, in points), in pixels.
+
+    Barlines closer than a few pixels (a double or repeat barline) are one.
+    """
+    out = []
+    for staves, xs in drawn:
+        sy = System([Staff(round(st.top * k), round(st.bot * k), round(st.x0 * k), round(st.x1 * k), st.sp * k)
+                     for st in staves])
+        for x in xs:
+            x = round(x * k)
+            if sy.bars and x - sy.bars[-1][1] <= 14:
+                sy.bars[-1] = (sy.bars[-1][0], x)
+            else:
+                sy.bars.append((x, x))
+        out.append(sy)
+    return out
+
+
 def detect_page(im: Image.Image) -> list[System]:
+    """The page's systems: from its drawing when render_pages found it drawn with a music
+    font, else from the image."""
+    drawn = im.info.get("systems")
+    if drawn:
+        return [System([replace(t) for t in sy.staves], list(sy.bars)) for sy in drawn]
     m = dark_mask(im)
     systems: list[System] = []
     for s in find_staves(m):

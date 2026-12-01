@@ -167,7 +167,10 @@ class Chart:
             else:  # setx
                 for t in sy.staves:
                     t.x0 = edit.values[0]
-                sy.bars = barlines(dark_mask(self.images[p]), sy)
+                if self.images[p].info.get("systems"):  # barlines from the page's drawing stay
+                    sy.bars = [b for b in sy.bars if b[0] > sy.x0 + 12]
+                else:
+                    sy.bars = barlines(dark_mask(self.images[p]), sy)
 
     def _system(self, p: int, s: int, line: int) -> System:
         if p not in self.systems or not 0 <= s < len(self.systems[p]):

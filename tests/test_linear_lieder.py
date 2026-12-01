@@ -86,3 +86,23 @@ def test_a_song_with_endings_and_a_dc_is_written_out(tmp_path):
     assert out.exists() and result.pages >= 1
     assert result.jumps == ["Repeat — 2nd time", "2nd ending", "D.C. — back to the beginning"]
     assert not result.notes
+
+
+@pytest.mark.parametrize("song", SONGS)
+def test_staves_and_barlines_come_from_the_drawing(song):
+    # Every measure lies in one detected system, and every barline found is where a
+    # measure ends (a measure may end without a printed barline).
+    key = json.loads((FIXTURES / f"{song}.json").read_text())
+    images = render_pages(pymupdf.open(FIXTURES / f"{song}.pdf"))
+    assert all(images[p].info.get("systems") for p in {m[0] for m in key["measures"]})
+    chart = Chart(images, Spec(scan=False), False)
+    k = DPI / 72
+    ends = {}
+    for p, x0, y0, x1, y1 in key["measures"]:
+        systems = [s for s, sy in enumerate(chart.systems[p])
+                   if sy.staves[0].top < y1 * k and sy.staves[-1].bot > y0 * k]
+        assert len(systems) == 1
+        ends.setdefault((p, systems[0]), []).append(x1 * k)
+    for (p, s), xs in ends.items():
+        for a, b in chart.systems[p][s].bars:
+            assert min(abs((a + b) / 2 - x) for x in xs) < 15
