@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import sys
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -173,14 +174,23 @@ def read_staffs(image_path: str, scale: float = 1.0, verbose: bool = False) -> l
         result: list[StaffRead] = []
         index = 0
         for multi in multi_staffs:
+            system_start = len(result)
             for staff in multi.staffs:
-                symbols = parse_staff_image(debug, index, staff, image, regions, tconf, to_input)
+                try:
+                    symbols = parse_staff_image(debug, index, staff, image, regions, tconf, to_input)
+                except Exception as error:
+                    # homr can crash on a false staff detection (a sliver in the title
+                    # area); skip that staff rather than losing the whole page.
+                    if verbose:
+                        print(f"staff {index} skipped: {type(error).__name__}: {error}", file=sys.stderr)
+                    index += 1
+                    continue
                 index += 1
                 reads = _convert(staff, symbols, to_input)
                 for read in reads:
                     read.last_in_system = False
                 result.extend(reads)
-            if multi.staffs:
+            if len(result) > system_start:
                 result[-1].last_in_system = True
     return result
 
