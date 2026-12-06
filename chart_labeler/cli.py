@@ -206,18 +206,23 @@ def song_name(src: Path) -> str:
     return src.stem.removesuffix(LABELLED_SUFFIX)
 
 
-def _jobs(sources: list[Path], output: Path | None, linear: bool = False) -> list[tuple[Path, Path]]:
-    """Pairs every input with its output file, or exits before any work is done."""
+def _jobs(sources: list[Path], output: Path | None, linear: bool = False, shape: str = "") -> list[tuple[Path, Path]]:
+    """Pairs every input with its output file, or exits before any work is done.
+
+    shape ("ipad") goes into the names, so that the versions of a song
+    can lie side by side.
+    """
+    suffix = f"{LABELLED_SUFFIX[:-1]}, {shape})" if shape else LABELLED_SUFFIX
     jobs = []
     for src in sources:
         if not src.is_file():
             sys.exit(f"Not a file: {src}")
         if linear:
-            dst = (output or src.parent / "linear") / f"{song_name(src)}.pdf"
+            dst = (output or src.parent / "linear") / f"{song_name(src)}{f' (linear, {shape})' if shape else ''}.pdf"
         elif output is None:
-            dst = src.with_name(f"{src.stem}{LABELLED_SUFFIX}.pdf")
+            dst = src.with_name(f"{src.stem}{suffix}.pdf")
         elif output.is_dir() or len(sources) > 1:
-            dst = output / f"{src.stem}{LABELLED_SUFFIX}.pdf"
+            dst = output / f"{src.stem}{suffix}.pdf"
         else:
             dst = output
         jobs.append((src, dst))
@@ -274,8 +279,23 @@ def _labelled_copy(src: Path, work: Path, fast: bool, all_voices: bool) -> tuple
     return labelled, kept
 
 
-def _linear(jobs: list[tuple[Path, Path]], spec_path: Path | None, fast: bool, all_voices: bool) -> None:
+def _ipad(jobs: list[tuple[Path, Path]], fast: bool, all_voices: bool) -> None:
+    from chart_labeler.ipad import fit
+
+    for src, dst in jobs:
+        print(f"Reading {src.name}", file=sys.stderr)
+        labelled, _ = _labelled_copy(src, work_dir(src, fast, all_voices), fast, all_voices)
+        count = fit(labelled, dst)
+        print(f"Wrote {dst} ({count} pages)", file=sys.stderr)
+
+
+def _linear(jobs: list[tuple[Path, Path]], spec_path: Path | None, fast: bool, all_voices: bool,
+            ipad: bool = False) -> None:
+    from chart_labeler.ipad import PORTRAIT, PPI
     from chart_labeler.linear import SpecError, linearize, parse
+    from chart_labeler.linear.compose import LETTER, screen_sheet
+
+    sheet = screen_sheet(*PORTRAIT, PPI) if ipad else LETTER
 
     spec = None
     if spec_path is not None:
@@ -290,7 +310,7 @@ def _linear(jobs: list[tuple[Path, Path]], spec_path: Path | None, fast: bool, a
         work = work_dir(src, fast, all_voices)
         labelled, staves = _labelled_copy(src, work, fast, all_voices)
         try:
-            result = linearize(labelled, dst, spec, song_name(src), work, staves)
+            result = linearize(labelled, dst, spec, song_name(src), work, staves, sheet)
         except SpecError as error:
             sys.exit(f"{spec_path}: {error}")
         print(f"Wrote {dst} ({result.pages} pages{', read as a scan' if result.scan else ''})", file=sys.stderr)
@@ -339,6 +359,9 @@ def main() -> None:
                              "in the order they are played, with repeats and jumps written out")
     parser.add_argument("--spec", type=Path,
                         help="with --linear: the play-order file to follow (one input only)")
+    parser.add_argument("--ipad", action="store_true",
+                        help="make the pages the shape of an 11-inch iPad's screen, trimmed to the music "
+                             "so that it is as large as possible; works with and without --linear")
     args = parser.parse_args()
     if args.spec and not args.linear:
         parser.error("--spec goes with --linear")
@@ -346,9 +369,13 @@ def main() -> None:
         parser.error("--spec describes one chart; give one PDF with it")
     if args.linear and args.output and args.output.suffix.lower() == ".pdf":
         parser.error("with --linear, -o is the folder to write into")
-    jobs = _jobs(args.pdf, args.output, linear=args.linear)
+    jobs = _jobs(args.pdf, args.output, linear=args.linear,
+                 shape="ipad" if args.ipad else "")
     if args.linear:
-        _linear(jobs, args.spec, args.fast, args.all_voices)
+        _linear(jobs, args.spec, args.fast, args.all_voices, args.ipad)
+        return
+    if args.ipad:
+        _ipad(jobs, args.fast, args.all_voices)
         return
     for src, dst in jobs:
         dst.parent.mkdir(parents=True, exist_ok=True)

@@ -1,4 +1,4 @@
-"""Lays out a linear chart: the systems and bars of a spec, cropped and re-flowed onto letter pages.
+"""Lays out a linear chart: the systems and bars of a spec, cropped and re-flowed onto new pages.
 
 Each played system keeps its vocal staff (for the lyrics) and the piano bass
 staff with its red letters; the piano treble staff is dropped. The crop of a
@@ -8,6 +8,7 @@ chord symbols and red letters stay whole and neighbouring bands never overlap.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -17,8 +18,6 @@ from chart_labeler.linear.layout import Staff, System, barlines, dark_mask, dete
 from chart_labeler.linear.spec import Break, Label, Play, Spec, SpecError
 
 DPI = 200
-PAGE_W, PAGE_H = 1700, 2200  # US letter at 200 dpi
-MARGIN_X, MARGIN_TOP, MARGIN_BOTTOM = 90, 90, 90
 GAP = 14  # between pieces of one row
 BLUE = (20, 80, 200)
 BLANK = 2  # a row with at most this much ink counts as blank
@@ -32,9 +31,45 @@ def _font(bold: bool, size: int) -> ImageFont.ImageFont:
         return ImageFont.load_default(size)
 
 
-TITLE_FONT = _font(True, 40)
-LABEL_FONT = _font(True, 30)
-PAGE_FONT = _font(False, 22)
+@dataclass(frozen=True)
+class Sheet:
+    """The pages to lay a chart out on, in pixels."""
+
+    width: int
+    height: int
+    margin_x: int
+    margin_top: int
+    margin_bottom: int
+    ppi: int
+    fill: bool = False  # enlarge the music until its longest row fills the width
+
+    def px(self, n: float) -> int:
+        """A length given in pixels at DPI."""
+        return round(n * self.ppi / DPI)
+
+
+LETTER = Sheet(1700, 2200, 90, 90, 90, DPI)
+
+
+def screen_sheet(width: int, height: int, ppi: int) -> Sheet:
+    """Pages that fill a screen: next to no margin, with the page number in the bottom one."""
+    return Sheet(width, height, 20, 20, 44, ppi, fill=True)
+
+
+GIVE = 10  # percent of the zoom that may be given up to save page turns
+
+
+def give_way(zoom: float, pages: Callable[[float], int]) -> float:
+    """The zoom, or one up to GIVE percent smaller when that saves a fifth of the pages
+    (as when three rows just miss fitting on a screen)."""
+    best, most = zoom, pages(zoom)
+    fewest = most
+    for percent in range(1, GIVE + 1):
+        z = zoom * (1 - percent / 100)
+        n = pages(z)
+        if n <= 0.8 * most and n <= 0.9 * fewest:
+            best, fewest = z, n
+    return best
 
 
 @dataclass
@@ -119,6 +154,7 @@ class Chart:
         self.images = {n: im.convert("RGB") for n, im in pages.items()}
         self.ink = {n: np.asarray(im).min(2) < 200 for n, im in self.images.items()}
         self.spec, self.scan = spec, scan
+        self.detail, self.zoom = self.images.__getitem__, 1  # the page pictures strips are cut from, and their scale
         self.title = spec.title or ""
         self.staves: dict[int, list[Staff]] = {}  # every staff of a page, top to bottom
         self.systems: dict[int, list[System]] = {}
@@ -330,8 +366,9 @@ class Chart:
         return lefts[first], rights[last]
 
     def piece(self, seg: Segment) -> list[tuple[Image.Image, int]]:
-        """Crops of a segment, one per kept staff, each with its staff top's y in the crop."""
-        im, ink = self.images[seg.page], self.ink[seg.page]
+        """Crops of a segment, one per kept staff, each with its staff top's y in the crop.
+        Both are zoom times the layout's size."""
+        im, ink, z = self.detail(seg.page), self.ink[seg.page], self.zoom
         xa, xb = self.xspan(seg)
         bands = self.bands(seg.page, seg.system)
         if self.scan:
@@ -348,17 +385,25 @@ class Chart:
                     break
         out = []
         for y0, y1, staff_top in bands:
-            crop = Image.new("RGB", (xb - xa, y1 - y0), "white")  # white where the crop leaves the page
-            cx0, cy0, cx1, cy1 = max(0, xa), max(0, y0), min(im.width, xb), min(im.height, y1)
-            crop.paste(im.crop((cx0, cy0, cx1, cy1)), (cx0 - xa, cy0 - y0))
-            out.append((crop, staff_top - y0))
+            left, top, right, bottom = xa * z, y0 * z, xb * z, y1 * z
+            crop = Image.new("RGB", (right - left, bottom - top), "white")  # white where the crop leaves the page
+            cx0, cy0, cx1, cy1 = max(0, left), max(0, top), min(im.width, right), min(im.height, bottom)
+            crop.paste(im.crop((cx0, cy0, cx1, cy1)), (cx0 - left, cy0 - top))
+            out.append((crop, (staff_top - y0) * z))
         return out
 
     # ------------------------------------------------------------ page layout
 
-    def render(self, items: list[Segment | Label | Break] | None = None) -> list[Image.Image]:
+    def render(self, items: list[Segment | Label | Break] | None = None, sheet: Sheet = LETTER) -> list[Image.Image]:
         items = self.items if items is None else items
-        usable = PAGE_W - 2 * MARGIN_X
+        px, gap = sheet.px, GAP * self.zoom
+        title_font, label_font, page_font = _font(True, px(40)), _font(True, px(30)), _font(False, px(22))
+        room = sheet.width - 2 * sheet.margin_x  # for a row, on the page
+        usable, scale = room, 1.0  # for a row before it is scaled, and the scale
+        if sheet.fill:
+            spans = [self.xspan(Segment(it.page, it.system, None, None)) for it in items if isinstance(it, Segment)]
+            usable = max((xb - xa for xa, xb in spans), default=room) * self.zoom
+            scale = room / usable
         rows: list = []  # ("label", text) | ("music", pieces) | ("newpage",)
         cur: list = []
         cur_w = 0
@@ -381,66 +426,80 @@ class Chart:
                 pc = self.piece(it)
                 w = pc[0][0].width
                 # A row holds pieces with the same number of staves, as many as fit.
-                if cur and (cur_w + GAP + w > usable or len(pc) != len(cur[0])):
+                if cur and (cur_w + gap + w > usable or len(pc) != len(cur[0])):
                     flush()
                 cur.append(pc)
-                cur_w += w + (GAP if cur_w else 0)
+                cur_w += w + (gap if cur_w else 0)
         flush()
 
-        images = []
-        for r in rows:
-            if r[0] != "music":
-                images.append(r)
-                continue
-            images.append(("music", self._row_image(r[1], usable)))
+        rows = [("music", self._row_image(r[1], self.zoom)) if r[0] == "music" else r for r in rows]
+        # A row may share its page with the title and a label; on a screen it is never taller
+        # than what they leave.
+        bottom = sheet.height - sheet.margin_bottom
+        tallest = bottom - sheet.margin_top - px(70) - px(54)
 
-        pages: list[Image.Image] = []
-        y = 0
+        def size(row: Image.Image, scale: float) -> tuple[int, int]:
+            fitted = min(scale, room / row.width, tallest / row.height if sheet.fill else scale)
+            return min(room, round(row.width * fitted)), int(row.height * fitted)
 
-        def new_page():
-            nonlocal y
-            pages.append(Image.new("RGB", (PAGE_W, PAGE_H), "white"))
-            y = MARGIN_TOP
-            if len(pages) == 1:
-                ImageDraw.Draw(pages[0]).text((MARGIN_X, y), f"{self.title} — Bass (linear, no jumps)",
-                                              fill="black", font=TITLE_FONT)
-                y += 70
+        def place(scale: float) -> list[tuple[int, int]]:
+            """The page (from 0) and y of each row."""
+            page, y = 0, sheet.margin_top + px(70)
+            out = []
+            for i, it in enumerate(rows):
+                if it[0] == "newpage":
+                    page, y = page + 1, sheet.margin_top
+                    out.append((page, y))
+                elif it[0] == "label":
+                    # Keep a label on the same page as the row after it.
+                    music = i + 1 < len(rows) and rows[i + 1][0] == "music"
+                    after = size(rows[i + 1][1], scale)[1] if music else 0
+                    if y + px(54 if sheet.fill else 50) + after > bottom:
+                        page, y = page + 1, sheet.margin_top
+                    out.append((page, y + px(12)))
+                    y += px(12) + px(42)
+                else:
+                    height = size(it[1], scale)[1]
+                    if y + height > bottom:
+                        page, y = page + 1, sheet.margin_top
+                    out.append((page, y))
+                    y += height + px(6)
+            return out
 
-        new_page()
-        for i, it in enumerate(images):
-            if it[0] == "newpage":
-                new_page()
-            elif it[0] == "label":
-                # Keep a label on the same page as the row after it.
-                nxt = images[i + 1][1] if i + 1 < len(images) and images[i + 1][0] == "music" else None
-                if y + 50 + (nxt.height if nxt else 0) > PAGE_H - MARGIN_BOTTOM:
-                    new_page()
-                y += 12
-                ImageDraw.Draw(pages[-1]).text((MARGIN_X, y), it[1], fill=BLUE, font=LABEL_FONT)
-                y += 42
-            else:
-                row = it[1]
-                if y + row.height > PAGE_H - MARGIN_BOTTOM:
-                    new_page()
-                pages[-1].paste(row, (MARGIN_X, y))
-                y += row.height + 6
+        if sheet.fill:
+            scale = give_way(scale, lambda s: max((p for p, _ in place(s)), default=0) + 1)
+        places = place(scale)
+        pages = [Image.new("RGB", (sheet.width, sheet.height), "white")
+                 for _ in range(max((p for p, _ in places), default=0) + 1)]
+        title = f"{self.title} — Bass (linear, no jumps)"
+        if sheet.fill and title_font.getlength(title) > room:
+            title_font = _font(True, int(px(40) * room / title_font.getlength(title)))
+        ImageDraw.Draw(pages[0]).text((sheet.margin_x, sheet.margin_top), title, fill="black", font=title_font)
+        for it, (p, y) in zip(rows, places):
+            if it[0] == "label":
+                ImageDraw.Draw(pages[p]).text((sheet.margin_x, y), it[1], fill=BLUE, font=label_font)
+            elif it[0] == "music":
+                row, fitted = it[1], size(it[1], scale)
+                pages[p].paste(row if fitted == row.size else row.resize(fitted, Image.LANCZOS), (sheet.margin_x, y))
         for k, pg in enumerate(pages):
-            ImageDraw.Draw(pg).text((PAGE_W - MARGIN_X - 100, PAGE_H - 60), f"page {k + 1}/{len(pages)}",
-                                    fill=(110, 110, 110), font=PAGE_FONT)
+            at = (sheet.width - sheet.margin_x - px(100), sheet.height - (px(26) if sheet.fill else 60))
+            ImageDraw.Draw(pg).text(at, f"page {k + 1}/{len(pages)}", fill=(110, 110, 110), font=page_font)
         return pages
 
     @staticmethod
-    def _row_image(pieces: list, usable: int) -> Image.Image:
+    def _row_image(pieces: list, zoom: int) -> Image.Image:
         """Pieces side by side, each staff band aligned on its staff top, with grey separators."""
+        gap = GAP * zoom
         bands = []
         for j in range(len(pieces[0])):
             off = max(pc[j][1] for pc in pieces)
             below = max(pc[j][0].height - pc[j][1] for pc in pieces)
-            band = Image.new("RGB", (sum(pc[j][0].width for pc in pieces) + GAP * (len(pieces) - 1), off + below), "white")
+            width = sum(pc[j][0].width for pc in pieces) + gap * (len(pieces) - 1)
+            band = Image.new("RGB", (width, off + below), "white")
             x = 0
             for pc in pieces:
                 band.paste(pc[j][0], (x, off - pc[j][1]))
-                x += pc[j][0].width + GAP
+                x += pc[j][0].width + gap
             bands.append(band)
         width, height = max(b.width for b in bands), sum(b.height for b in bands)
         row = Image.new("RGB", (width, height), "white")
@@ -453,8 +512,6 @@ class Chart:
             x = 0
             for pc in pieces[:-1]:
                 x += pc[0][0].width
-                d.line([x + GAP // 2, 10, x + GAP // 2, height - 10], fill=(150, 150, 150), width=2)
-                x += GAP
-        if width > usable:
-            row = row.resize((usable, int(height * usable / width)), Image.LANCZOS)
+                d.line([x + gap // 2, 10 * zoom, x + gap // 2, height - 10 * zoom], fill=(150, 150, 150), width=2 * zoom)
+                x += gap
         return row

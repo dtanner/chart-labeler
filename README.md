@@ -43,6 +43,24 @@ Options:
 - `--fast` read each page once instead of three times
 - `--linear` write a linear chart instead (below)
 - `--spec FILE` with `--linear`: the play order to follow
+- `--ipad` pages for an iPad's screen (below), with or without `--linear`
+
+## Pages for an iPad
+
+`--ipad` makes the pages the shape of an 11-inch iPad's screen and the music as
+large as fits: the paper's margins, the publisher's footer and Musicnotes'
+licence page are left out. Marks written beside the music are kept.
+
+Each page of the chart becomes one screen, with the notes up to 17% larger than
+on the whole page. `--linear --ipad` lays the linear chart out for the screen.
+
+The versions of a song get different names, such as
+`song (bass notes, ipad).pdf` and `song (linear, ipad).pdf`. Labels are
+kept in the cache folder, so a second version of the same song takes seconds.
+
+A PDF has no fixed size on a screen: the viewer scales each page to fit, and
+only the page's shape matters. On a 13-inch iPad the same files leave a narrow
+strip at the sides. The shape is `PORTRAIT` in `chart_labeler/ipad.py`.
 
 ## Linear charts
 

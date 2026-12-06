@@ -9,20 +9,23 @@ played, so the chart reads straight through. The play order comes from a spec
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 import pymupdf
 from PIL import Image, ImageDraw, ImageFont
 
 from chart_labeler.linear.check import Issue, fix, page_words
-from chart_labeler.linear.compose import DPI, Chart
+from chart_labeler.linear.compose import DPI, LETTER, Chart, Sheet
 from chart_labeler.linear.draft import draft, page_text, staves_in_pixels
 from chart_labeler.linear.layout import (dark_mask, deskew, find_scan_staves, find_staves, scan_dark, skew_angle,
                                          systems_in_pixels)
 from chart_labeler.linear.spec import Label, Spec, SpecError, parse
 from chart_labeler.vector import page_systems, repeat_signs
 
-__all__ = ["Result", "SpecError", "linearize", "parse"]
+__all__ = ["Pages", "Result", "SpecError", "linearize", "load_pages", "parse"]
+
+DETAIL = 2  # strips for a screen are cut from pages drawn this many times larger than DPI
 
 
 @dataclass
@@ -72,8 +75,47 @@ def looks_scanned(doc: pymupdf.Document, images: dict[int, Image.Image]) -> bool
     return curved > straight
 
 
+@dataclass
+class Pages:
+    """A chart's page images for layout detection; a scan's are straightened."""
+
+    images: dict[int, Image.Image]
+    scan: bool
+    angles: dict[int, float]  # how far each page of a scan was turned
+
+
+def load_pages(doc: pymupdf.Document, scan: bool | None = None) -> Pages:
+    images = render_pages(doc)
+    scan = looks_scanned(doc, images) if scan is None else scan
+    angles = {}
+    if scan:
+        angles = {n: skew_angle(im) for n, im in images.items()}
+        images = {n: deskew(im, angles[n]) for n, im in images.items()}
+    return Pages(images, scan, angles)
+
+
+def _detail(doc: pymupdf.Document, angles: dict[int, float]):
+    """Draws a page DETAIL times larger than the layout's image of it."""
+    @lru_cache(maxsize=3)
+    def draw(number: int) -> Image.Image:
+        im = doc[number - 1].get_pixmap(dpi=DETAIL * DPI, alpha=False).pil_image()
+        return deskew(im, angles[number]) if number in angles else im
+    return draw
+
+
+def _save(pages: list[Image.Image], path: Path, ppi: int, lossless: bool) -> None:
+    if not lossless:
+        pages[0].save(path, format="PDF", save_all=True, append_images=pages[1:], resolution=ppi)
+        return
+    out = pymupdf.open()
+    for im in pages:
+        page = out.new_page(width=im.width * 72 / ppi, height=im.height * 72 / ppi)
+        page.insert_image(page.rect, pixmap=pymupdf.Pixmap(pymupdf.csRGB, im.width, im.height, im.tobytes(), False))
+    out.save(path, garbage=3, deflate=True)
+
+
 def linearize(src: Path, dst: Path, spec: Spec | None, title: str, work: Path,
-              staves: dict[int, list] | None = None) -> Result:
+              staves: dict[int, list] | None = None, sheet: Sheet = LETTER) -> Result:
     """Writes the linear chart of the labelled PDF src to dst.
 
     Without a spec the play order is drafted from the chart's marks: homr's staves
@@ -82,12 +124,8 @@ def linearize(src: Path, dst: Path, spec: Spec | None, title: str, work: Path,
     Strips that would cut off lyrics or note names are stretched (chart_labeler.linear.check).
     """
     doc = pymupdf.open(src)
-    images = render_pages(doc)
-    scan = spec.scan if spec and spec.scan is not None else looks_scanned(doc, images)
-    angles = {}
-    if scan:
-        angles = {n: skew_angle(im) for n, im in images.items()}
-        images = {n: deskew(im, angles[n]) for n, im in images.items()}
+    loaded = load_pages(doc, spec.scan if spec else None)
+    images, scan, angles = loaded.images, loaded.scan, loaded.angles
     result = Result(0, scan)
     if spec is None:
         detected = Chart(images, Spec(scan=scan), scan)
@@ -108,10 +146,12 @@ def linearize(src: Path, dst: Path, spec: Spec | None, title: str, work: Path,
             with result.draft_spec.open("a") as f:
                 f.write("// strip edges moved by the crop checks\n" + "\n".join(sorted(set(lines))) + "\n")
         result.previews = write_previews(chart, work / "preview")
-    pages = chart.render()
+    if sheet.fill:
+        chart.detail, chart.zoom = _detail(doc, angles), DETAIL
+    pages = chart.render(sheet=sheet)
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(dst.name + ".part")
-    pages[0].save(tmp, format="PDF", save_all=True, append_images=pages[1:], resolution=DPI)
+    _save(pages, tmp, sheet.ppi, lossless=sheet.fill)
     tmp.replace(dst)
     result.pages = len(pages)
     return result
