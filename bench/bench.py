@@ -89,6 +89,7 @@ def _part_measures(part: ET.Element) -> list[list[dict]]:
                     "voice": el.findtext("voice") or "1",
                     "printed": el.get("print-object") != "no" and el.find("cue") is None,
                     "pitch": None,
+                    "held": any(t.get("type") == "stop" for t in el.findall("tie")),
                 }
                 if pitch is not None:
                     step = pitch.findtext("step")
@@ -234,7 +235,7 @@ def _cached_read(image_path: str, scale: float):
     from chart_labeler.heads import locate_noteheads
     from chart_labeler.omr import read_staffs
 
-    digest = hashlib.sha1(Path(image_path).read_bytes() + repr(scale).encode() + b"v2").hexdigest()
+    digest = hashlib.sha1(Path(image_path).read_bytes() + repr(scale).encode() + b"v3").hexdigest()
     stored = CACHE / f"{digest}.pkl"
     staffs = pickle.loads(stored.read_bytes()) if stored.exists() else None
     if staffs is None:  # not read yet, or a failure stored by an older version: read again

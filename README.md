@@ -1,7 +1,8 @@
 # chart-labeler
 
 Writes the name of each bass note onto a PDF song chart, so the bass line can
-be played without reading staff notation. Works on scans, phone photos saved
+be played without reading staff notation. It can also turn the bass line into
+tab, under the printed vocal line and lyrics. Works on scans, phone photos saved
 as PDF, and PDFs exported from notation software. Runs entirely on your own
 computer; nothing is uploaded.
 
@@ -38,11 +39,14 @@ instead: its notes are read from the music font it is drawn with (below).
 
 Options:
 
-- `-o PATH` output file, or a directory when labelling several PDFs
+- `-o PATH` output file, or a directory when labelling several PDFs (with `--linear`
+  always a directory)
 - `--all-voices` also label notes played above a held bass note
 - `--fast` read each page once instead of three times
 - `--linear` write a linear chart instead (below)
 - `--spec FILE` with `--linear`: the play order to follow
+- `--tab` write the bass line as tab (below; experimental): with `--linear` under the
+  vocal line, alone as a MusicXML file
 - `--ipad` pages for an iPad's screen (below), with or without `--linear`
 
 ## Pages for an iPad
@@ -61,6 +65,45 @@ kept in the cache folder, so a second version of the same song takes seconds.
 A PDF has no fixed size on a screen: the viewer scales each page to fit, and
 only the page's shape matters. On a 13-inch iPad the same files leave a narrow
 strip at the sides. The shape is `PORTRAIT` in `chart_labeler/ipad.py`.
+
+## Bass tab (experimental)
+
+```sh
+chart-labeler --linear --tab "/path/to/song.pdf"          # add --ipad for an iPad's screen
+```
+
+This writes `linear/song (linear, tab).pdf`: the vocal staff with its lyrics and chord
+names as printed, and under it the bass line as a tab staff in place of the piano's
+staves. As in every linear chart (below), repeats and jumps are written out.
+
+- Each fret number stands where its note is printed, so it lines up with the words.
+- A number in brackets, `(3)`, is held over, not plucked again.
+- The note's name is under it: red, or orange with a question mark when uncertain.
+- The marks under the staff give the length: none for a whole note, a short stem for a
+  half, a long stem for a quarter, flags for shorter notes, a dot for a dotted one. They
+  are left out in a bar whose notes do not add up to the time signature.
+
+The tab is for a 4-string bass in standard tuning. Notes are played where a bass player
+reads them, an octave below the piano; where the line goes below the low E string it is
+raised an octave. Frets are chosen to move the hand little.
+
+Check a new chart against the original before relying on it: a wrong note or length is
+not always marked. The command names the lines of the chart that have no bass notes in the
+tab. The bass line is the one in the chart, usually the piano's left hand, which may not be
+what the bass plays on a recording. Hand-written notes near the staves can be cut off.
+
+### For MuseScore
+
+`--tab` without `--linear` writes `song (bass tab).musicxml`, only the bass line. Open it
+in [MuseScore](https://musescore.org) (free) to hear it, correct it or print it. Each line
+of the tab is one line of the chart. Orange marks what is uncertain: a note, `rhythm?` over
+a bar that does not add up, and `missing: A` where the chart has a note that could not be
+placed in the rhythm. Repeat signs are kept, but 1st and 2nd endings, D.S., D.C., codas,
+lyrics and chord names are not.
+
+The lengths of the notes always come from the recognition models, so the first tab of a
+song takes minutes even for a PDF from notation software. What was read is kept in the cache
+folder, and the next one is quick.
 
 ## Linear charts
 
@@ -94,6 +137,8 @@ separate part, say) is left out.
 
 The staves and barlines of a PDF from notation software are taken from the
 music it draws; on other PDFs and scans they are found in the page image.
+Where that leaves a staff of a scan on its own, the music recognition decides
+which staves belong together.
 
 After laying out the chart it checks every row: a lyric or a note name that
 the crop would cut off, or two rows that would show the same strip twice. It
@@ -214,6 +259,9 @@ The column to watch is `RED WRONG`: a wrong name printed as certain.
 The sample's PDFs come from MuseScore, so `score` reads them from their music
 font as the program does; `score --homr` reads them by recognition instead,
 which is how scans and other PDFs are read (the scan-like copies always are).
+
+`bench/tab_check.py [--scans]` compares the notes and the rhythm of `--tab` with the same
+scores, bar by bar; `WRONG,SILENT` counts the wrong bars without an orange mark.
 
 `bench/linear_regress.py` rebuilds linear charts from specs kept in
 `bench-data/linear/` and compares them with charts already checked by eye.

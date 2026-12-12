@@ -49,6 +49,8 @@ class Label:
     key_text: str | None = None  # the name the key signature alone implies
     why: str = ""  # reason when unverified
     weak: bool = False  # read under a misread key signature; outvoted by any other reading
+    pitch: str = ""  # letter and octave as printed, e.g. "D2"; only in a single reading
+    token: Token | None = None  # the model's note behind it; only in a single reading
 
 
 @dataclass
@@ -92,6 +94,22 @@ def _key_value(t: Token) -> int | None:
         return None
 
 
+def chords(tokens: list[Token]) -> list[list[Token]]:
+    """Groups the tokens that "chord" markers join: they start at the same moment."""
+    groups: list[list[Token]] = []
+    joined = False
+    for t in tokens:
+        if t.rhythm == "chord":
+            joined = True
+            continue
+        if joined and groups:
+            groups[-1].append(t)
+        else:
+            groups.append([t])
+        joined = False
+    return groups
+
+
 @dataclass
 class _Reading:
     token: Token
@@ -116,19 +134,6 @@ def _lowest_notes(
     def mine(t: Token) -> bool:
         return not grand or t.position.startswith("lower") == want_lower
 
-    # Tokens joined by "chord" markers start at the same moment.
-    groups: list[list[Token]] = []
-    joined = False
-    for t in staff.tokens:
-        if t.rhythm == "chord":
-            joined = True
-            continue
-        if joined and groups:
-            groups[-1].append(t)
-        else:
-            groups.append([t])
-        joined = False
-
     clef = "clef_F4" if want_lower else "clef_G2"
     saw_bass = False
     start_key: int | None = None
@@ -139,7 +144,7 @@ def _lowest_notes(
     voice_free_at: dict[str, float] = {}  # per voice: when its current note or rest ends
     held: list[tuple[int, float, str]] = []  # sounding notes on this staff: pitch, end, voice
 
-    for group in groups:
+    for group in chords(staff.tokens):
         timed = [t for t in group if t.rhythm.startswith(("note", "rest")) and t.duration > 0]
         for t in group:
             if t.rhythm in CLEF_BOTTOM_LINE and mine(t):
@@ -289,6 +294,7 @@ def labels_for_staff(staff: StaffRead, all_voices: bool = False) -> StaffLabels:
     taken = {id(h) for h in heads if h is not None}
     x_min, x_max = staff.x_range
     for r, head in zip(readings, heads):
+        source = r.token
         if head is None:
             fixed = _octave_below(r, staff, taken)
             if fixed is not None:
@@ -315,6 +321,8 @@ def labels_for_staff(staff: StaffRead, all_voices: bool = False) -> StaffLabels:
                 staff_top=lines[0],
                 step=int(r.step),
                 why="" if head is not None else "no notehead found at this position",
+                pitch=r.token.pitch,
+                token=source,
             )
         )
         result.segments.append(r.segment)

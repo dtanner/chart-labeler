@@ -674,10 +674,72 @@ def staves_in_pixels(staves_by_page: dict[int, list]) -> dict[int, list]:
         out[p] = []
         for st in staves:
             st = copy.copy(st)
+            st.__dict__.pop("_model", None)  # fitted to the coordinates in points
             st.grid = [(x * k, [y * k for y in ys]) for x, ys in st.grid]
             st.tokens = [replace(t, xy=None if t.xy is None else (t.xy[0] * k, t.xy[1] * k)) for t in st.tokens]
             out[p].append(st)
     return out
+
+
+def homr_layout(chart: Chart, staffs_by_page: dict[int, list], angles: dict[int, float]) -> list[str]:
+    """Spec lines that group a scan's staves into systems the way homr did, for the pages where
+    the detection on the page image came out differently.
+
+    homr knows the kinds of staves, so a crooked or broken brace does not mislead it. It is
+    only followed on a page where the detection left a staff on its own, and where each of
+    homr's systems ends with a piano's lower staff: it can take two voices for a piano.
+    """
+    lines = []
+    for p, staffs in staffs_by_page.items():
+        if not any(len(sy.staves) == 1 for sy in chart.systems.get(p, [])):
+            continue  # nothing was left over: the braces were found
+        groups: list[list] = [[]]
+        for st in staffs:
+            groups[-1].append(st)
+            if st.last_in_system:
+                groups.append([])
+        groups = [g for g in groups if g]
+        if not groups or any(len(g) < 2 or not g[-1].is_lower_of_grand for g in groups):
+            continue
+        size, angle = chart.images[p].size, angles.get(p, 0.0)
+        tops = []  # where homr's staves lie on the straightened page, with their system
+        for s, g in enumerate(groups):
+            for st in g:
+                x = sum(st.x_range) / 2
+                tops.append((turned(x, st.lines_at(x)[0], angle, size)[1], s))
+        found = chart.staves[p]
+        near = [next((i for i, t in enumerate(found) if abs(t.top - y) < 0.7 * t.height), None) for y, _ in tops]
+        if [len(sy.staves) for sy in chart.systems[p]] == [len(g) for g in groups] and None not in near:
+            continue
+        missed = [round(y) for (y, _), i in zip(tops, near) if i is None]
+        if missed:
+            lines.append(f"addstaff p{p}: {' '.join(map(str, missed))}")
+        staves = [(t.top, None) for i, t in enumerate(found) if i not in near]  # not a staff to homr
+        staves = sorted(staves + [(found[i].top if i is not None else y, s) for (y, s), i in zip(tops, near)],
+                        key=lambda t: t[0])
+        sizes: list[int] = []
+        last = None
+        for _, s in staves:
+            if s is None:
+                sizes.append(0)
+                last = None
+            elif s == last:
+                sizes[-1] += 1
+            else:
+                sizes.append(1)
+                last = s
+        if [n for n in sizes if n] == [len(g) for g in groups]:
+            lines.append(f"group p{p}: {' '.join(map(str, sizes))}")
+        elif missed:
+            lines.pop()
+    return lines
+
+
+def turned(x: float, y: float, angle: float, size: tuple[int, int]) -> tuple[float, float]:
+    """Where a point of a page lies after the page was straightened (layout.deskew)."""
+    a = math.radians(angle)
+    dx, dy = x - size[0] / 2, y - size[1] / 2
+    return size[0] / 2 + dx * math.cos(a) + dy * math.sin(a), size[1] / 2 - dx * math.sin(a) + dy * math.cos(a)
 
 
 def draft(chart: Chart, title: str, staffs_by_page: dict[int, list] | None = None,

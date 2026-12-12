@@ -1,4 +1,5 @@
-"""chart-labeler: writes the name of each bass note onto a PDF song chart."""
+"""Makes PDF song charts playable on bass without reading staff notation: writes the name of
+each bass note onto the chart, or turns the bass line into tab."""
 
 from __future__ import annotations
 
@@ -21,10 +22,11 @@ from chart_labeler.label import (
     labels_for_staff,
     merge_readings,
 )
-from chart_labeler.omr import prepare, read_page
-from chart_labeler.vector import read_document
+from chart_labeler.omr import StaffRead, prepare, read_page
+from chart_labeler.vector import has_music_font, read_document
 
 LABELLED_SUFFIX = " (bass notes)"
+TAB_FORMAT = ".musicxml"
 
 # Each page is read once per resolution; the readings then vote.
 RESOLUTIONS = (200, 150, 260)
@@ -142,17 +144,19 @@ def _warn(text: str) -> None:
 
 def read_labels(doc: pymupdf.Document, resolutions=RESOLUTIONS, progress=None,
                 all_voices: bool = False, read=read_page, warn=_warn,
-                keep_staffs: dict | None = None) -> list[list[Label]]:
+                keep_staffs: dict | None = None, keep_readings: list | None = None) -> list[list[Label]]:
     """Reads the whole document once per resolution and returns voted labels per page.
 
     A page that fails to read is left unlabelled in that reading, with a warning.
-    keep_staffs, when given, receives the first reading's staves per page number.
+    keep_staffs, when given, receives the first reading's staves per page number;
+    keep_readings receives every reading's staves: reading -> page -> staves.
     """
     runs: list[list[list[Label]]] = []  # run -> page -> labels
     with tempfile.TemporaryDirectory() as tmp:
         for run, dpi in enumerate(resolutions):
             staffs_in_order: list[StaffLabels] = []
             pages: list[list[Label]] = []
+            kept: list[list[StaffRead]] = []
             for number, page in enumerate(doc, start=1):
                 if progress:
                     progress(run, number)
@@ -165,12 +169,25 @@ def read_labels(doc: pymupdf.Document, resolutions=RESOLUTIONS, progress=None,
                     staffs = []
                 if keep_staffs is not None and run == 0:
                     keep_staffs[number] = staffs
+                kept.append(staffs)
                 page_staffs = [labels_for_staff(s, all_voices) for s in staffs]
                 staffs_in_order.extend(page_staffs)
                 pages.append([l for s in page_staffs for l in s.labels])
             apply_key_signatures(staffs_in_order)
             runs.append(pages)
+            if keep_readings is not None:
+                keep_readings.append(kept)
     return [merge_readings([run[p] for run in runs]) for p in range(doc.page_count)]
+
+
+def _progress(doc: pymupdf.Document, fast: bool):
+    total = len(FAST_RESOLUTIONS if fast else RESOLUTIONS)
+
+    def progress(run: int, number: int) -> None:
+        print(f"\r  reading {run + 1} of {total}: page {number}/{doc.page_count}   ",
+              end="", file=sys.stderr, flush=True)
+
+    return progress
 
 
 def label_pdf(src: Path, dst: Path, fast: bool = False, all_voices: bool = False,
@@ -189,11 +206,7 @@ def label_pdf(src: Path, dst: Path, fast: bool = False, all_voices: bool = False
         _prepare()
         resolutions = FAST_RESOLUTIONS if fast else RESOLUTIONS
 
-        def progress(run: int, number: int) -> None:
-            print(f"\r  reading {run + 1} of {len(resolutions)}: page {number}/{doc.page_count}   ",
-                  end="", file=sys.stderr, flush=True)
-
-        pages = read_labels(doc, resolutions, progress, all_voices, keep_staffs=keep_staffs)
+        pages = read_labels(doc, resolutions, _progress(doc, fast), all_voices, keep_staffs=keep_staffs)
         print(file=sys.stderr)
     for page, labels in zip(doc, pages):
         _draw(page, labels)
@@ -206,13 +219,15 @@ def song_name(src: Path) -> str:
     return src.stem.removesuffix(LABELLED_SUFFIX)
 
 
-def _jobs(sources: list[Path], output: Path | None, linear: bool = False, shape: str = "") -> list[tuple[Path, Path]]:
+def _jobs(sources: list[Path], output: Path | None, linear: bool = False, shape: str = "",
+          tab: bool = False) -> list[tuple[Path, Path]]:
     """Pairs every input with its output file, or exits before any work is done.
 
     shape ("ipad") goes into the names, so that the versions of a song
     can lie side by side.
     """
     suffix = f"{LABELLED_SUFFIX[:-1]}, {shape})" if shape else LABELLED_SUFFIX
+    ending = f" (bass tab){TAB_FORMAT}" if tab else f"{suffix}.pdf"
     jobs = []
     for src in sources:
         if not src.is_file():
@@ -220,9 +235,9 @@ def _jobs(sources: list[Path], output: Path | None, linear: bool = False, shape:
         if linear:
             dst = (output or src.parent / "linear") / f"{song_name(src)}{f' (linear, {shape})' if shape else ''}.pdf"
         elif output is None:
-            dst = src.with_name(f"{src.stem}{suffix}.pdf")
+            dst = src.with_name(f"{src.stem}{ending}")
         elif output.is_dir() or len(sources) > 1:
-            dst = output / f"{src.stem}{suffix}.pdf"
+            dst = output / f"{src.stem}{ending}"
         else:
             dst = output
         jobs.append((src, dst))
@@ -236,6 +251,50 @@ def _jobs(sources: list[Path], output: Path | None, linear: bool = False, shape:
                      "write them into different folders")
         seen[dst.resolve()] = src
     return jobs
+
+
+def _readings(src: Path, work: Path, fast: bool, all_voices: bool) -> tuple[list[list[Label]], list]:
+    """The labels per page and the staves of every reading, read once and kept in the work folder."""
+    kept = work / "readings.pkl"
+    if kept.exists():
+        print("  using the notes read on an earlier run", file=sys.stderr)
+        return pickle.loads(kept.read_bytes())
+    # The note lengths always come from the recognition models; a music font
+    # gives better names, where there is one.
+    doc = pymupdf.open(src)
+    _prepare()
+    readings: list = []
+    labels = read_labels(doc, FAST_RESOLUTIONS if fast else RESOLUTIONS, _progress(doc, fast),
+                         all_voices, keep_readings=readings)
+    labels = read_document(doc, all_voices) or labels
+    print(file=sys.stderr)
+    work.mkdir(parents=True, exist_ok=True)
+    part = work / "readings.part.pkl"
+    part.write_bytes(pickle.dumps((labels, readings)))
+    part.replace(kept)
+    return labels, readings
+
+
+def _tab(jobs: list[tuple[Path, Path]], fast: bool, all_voices: bool) -> None:
+    from chart_labeler.tab import read_tab, to_musicxml
+
+    for src, dst in jobs:
+        print(f"Reading {src.name}", file=sys.stderr)
+        labels, readings = _readings(src, work_dir(src, fast, all_voices), fast, all_voices)
+        tab = read_tab(labels, readings)
+        if not tab.notes:
+            print("  No bass-clef notes were found in this chart; no tab written.", file=sys.stderr)
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(to_musicxml(tab, song_name(src)))
+        print(f"Wrote {dst}", file=sys.stderr)
+        print(f"  {len(tab.notes)} notes in {len(tab.bars)} bars", file=sys.stderr)
+        if tab.raised:
+            print(f"  {tab.raised} notes are an octave higher than the rest, as the line goes below the low E string", file=sys.stderr)
+        if tab.doubtful:
+            print(f"  Rhythm does not add up in bars {', '.join(map(str, tab.doubtful))}", file=sys.stderr)
+        for note in tab.missing:
+            print(f"  Left out: {note.name} on page {note.page} (its place in the rhythm is unknown)", file=sys.stderr)
 
 
 def cache_root() -> Path:
@@ -290,10 +349,11 @@ def _ipad(jobs: list[tuple[Path, Path]], fast: bool, all_voices: bool) -> None:
 
 
 def _linear(jobs: list[tuple[Path, Path]], spec_path: Path | None, fast: bool, all_voices: bool,
-            ipad: bool = False) -> None:
+            ipad: bool = False, with_tab: bool = False) -> None:
     from chart_labeler.ipad import PORTRAIT, PPI
     from chart_labeler.linear import SpecError, linearize, parse
     from chart_labeler.linear.compose import LETTER, screen_sheet
+    from chart_labeler.tab import read_tab
 
     sheet = screen_sheet(*PORTRAIT, PPI) if ipad else LETTER
 
@@ -308,9 +368,15 @@ def _linear(jobs: list[tuple[Path, Path]], spec_path: Path | None, fast: bool, a
     for src, dst in jobs:
         print(f"Reading {src.name}", file=sys.stderr)
         work = work_dir(src, fast, all_voices)
-        labelled, staves = _labelled_copy(src, work, fast, all_voices)
+        tab = None
+        if with_tab:  # the strips come from the chart as it is: the tab has the note names
+            labels, readings = _readings(src, work, fast, all_voices)
+            tab = read_tab(labels, readings)
+            labelled, staves = src, {} if has_music_font(pymupdf.open(src)) else dict(enumerate(readings[0], start=1))
+        else:
+            labelled, staves = _labelled_copy(src, work, fast, all_voices)
         try:
-            result = linearize(labelled, dst, spec, song_name(src), work, staves, sheet)
+            result = linearize(labelled, dst, spec, song_name(src), work, staves, sheet, tab)
         except SpecError as error:
             sys.exit(f"{spec_path}: {error}")
         print(f"Wrote {dst} ({result.pages} pages{', read as a scan' if result.scan else ''})", file=sys.stderr)
@@ -320,6 +386,11 @@ def _linear(jobs: list[tuple[Path, Path]], spec_path: Path | None, fast: bool, a
         for issue in result.problems:
             print(f"  Check page {issue.page}, line {issue.system + 1} of the original: "
                   f"{issue.kind} may be cut off ({issue.text[:50]})", file=sys.stderr)
+        for note in result.lost:
+            print(f"  Check: {note.name} on page {note.page} is not in the tab; its staff was not found", file=sys.stderr)
+        for page, system in result.empty:
+            print(f"  Check page {page}, line {system + 1} of the original: it has no bass notes in the tab",
+                  file=sys.stderr)
         if result.draft_spec is None:
             continue
         if result.jumps:
@@ -342,12 +413,25 @@ def _prepare() -> None:
         sys.exit(f"Could not load the recognition models: {type(error).__name__}: {error}")
 
 
+EXAMPLES = """\
+what each choice writes:
+  chart-labeler song.pdf                        the chart with its bass notes named
+  chart-labeler --linear song.pdf               the same without jumps: voice and bass staves in playing order
+  chart-labeler --linear --tab song.pdf         voice staff, lyrics and chord names, with bass tab underneath
+  chart-labeler --linear --tab --ipad song.pdf  the same on pages for an iPad
+  chart-labeler --tab song.pdf                  only the tab, as a MusicXML file for MuseScore
+
+Orange marks what is uncertain, but a note or rhythm that is not marked can be wrong too.
+"""
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="chart-labeler", description=__doc__)
-    parser.add_argument("pdf", nargs="+", type=Path, help="chart PDF(s) to label")
+    parser = argparse.ArgumentParser(prog="chart-labeler", description=__doc__, epilog=EXAMPLES,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("pdf", nargs="+", type=Path, help="the chart(s): PDFs, scanned or exported from notation software")
     parser.add_argument("-o", "--output", type=Path,
                         help="output file (single input) or directory; "
-                             "default: '<name> (bass notes).pdf' beside the input. "
+                             "default: beside the input, named after it. "
                              "With --linear always a directory, by default 'linear' beside the input")
     parser.add_argument("--fast", action="store_true",
                         help="read each page once instead of three times (quicker, fewer checks)")
@@ -360,19 +444,31 @@ def main() -> None:
     parser.add_argument("--spec", type=Path,
                         help="with --linear: the play-order file to follow (one input only)")
     parser.add_argument("--ipad", action="store_true",
-                        help="make the pages the shape of an 11-inch iPad's screen, trimmed to the music "
-                             "so that it is as large as possible; works with and without --linear")
+                        help="pages in the shape of an 11-inch iPad's screen, trimmed to the music "
+                             "so that it is as large as possible; with or without --linear")
+    parser.add_argument("--tab", action="store_true",
+                        help="write the bass line as tab for a 4-string bass in standard tuning (experimental). "
+                             "With --linear: a tab staff under the vocal line, in place of the bass staff. "
+                             "Alone: '<name> (bass tab).musicxml', to open, play and print in MuseScore")
     args = parser.parse_args()
+    if args.tab and args.ipad and not args.linear:
+        parser.error("--tab --ipad needs --linear as well")
     if args.spec and not args.linear:
         parser.error("--spec goes with --linear")
     if args.spec and len(args.pdf) > 1:
         parser.error("--spec describes one chart; give one PDF with it")
     if args.linear and args.output and args.output.suffix.lower() == ".pdf":
         parser.error("with --linear, -o is the folder to write into")
+    if args.tab and not args.linear and args.output and args.output.suffix.lower() == ".pdf":
+        parser.error("--tab alone writes a MusicXML file, not a PDF; add --linear for a PDF")
     jobs = _jobs(args.pdf, args.output, linear=args.linear,
-                 shape="ipad" if args.ipad else "")
+                 shape=", ".join(["tab"] * (args.tab and args.linear) + ["ipad"] * args.ipad),
+                 tab=args.tab and not args.linear)
+    if args.tab and not args.linear:
+        _tab(jobs, args.fast, args.all_voices)
+        return
     if args.linear:
-        _linear(jobs, args.spec, args.fast, args.all_voices, args.ipad)
+        _linear(jobs, args.spec, args.fast, args.all_voices, args.ipad, args.tab)
         return
     if args.ipad:
         _ipad(jobs, args.fast, args.all_voices)

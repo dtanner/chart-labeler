@@ -4,6 +4,7 @@ Each played system keeps its vocal staff (for the lyrics) and the piano bass
 staff with its red letters; the piano treble staff is dropped. The crop of a
 staff is a horizontal band whose edges are chosen in blank rows, so lyrics,
 chord symbols and red letters stay whole and neighbouring bands never overlap.
+With a tab (chart_labeler.linear.tabstaff), its staff takes the place of the bass staff.
 """
 
 from __future__ import annotations
@@ -156,6 +157,7 @@ class Chart:
         self.spec, self.scan = spec, scan
         self.detail, self.zoom = self.images.__getitem__, 1  # the page pictures strips are cut from, and their scale
         self.title = spec.title or ""
+        self.tab = None  # a tabstaff.TabStaves to draw instead of the bass staves
         self.staves: dict[int, list[Staff]] = {}  # every staff of a page, top to bottom
         self.systems: dict[int, list[System]] = {}
         for n, im in self.images.items():
@@ -371,6 +373,9 @@ class Chart:
         im, ink, z = self.detail(seg.page), self.ink[seg.page], self.zoom
         xa, xb = self.xspan(seg)
         bands = self.bands(seg.page, seg.system)
+        if self.tab and len(bands) > 1:
+            im, top = self.tab.without_bass(self, seg.page, seg.system, im, z, bands[0][0])
+            bands[0] = (top, *bands[0][1:])
         if self.scan:
             # Trim page-edge shadows: columns that are mostly ink.
             sy = self.systems[seg.page][seg.system]
@@ -390,6 +395,11 @@ class Chart:
             cx0, cy0, cx1, cy1 = max(0, left), max(0, top), min(im.width, right), min(im.height, bottom)
             crop.paste(im.crop((cx0, cy0, cx1, cy1)), (cx0 - left, cy0 - top))
             out.append((crop, (staff_top - y0) * z))
+        staves = self.systems[seg.page][seg.system].staves
+        bass = len(staves) - 1
+        if self.tab and bass in self.keep_for(seg.page, seg.system) and (
+                bass or (seg.page, seg.system) in self.tab.notes):  # a lone staff may be the voice's
+            out[-1] = self.tab.strip(self, seg.page, seg.system, xa, xb, z)
         return out
 
     # ------------------------------------------------------------ page layout
@@ -471,7 +481,7 @@ class Chart:
         places = place(scale)
         pages = [Image.new("RGB", (sheet.width, sheet.height), "white")
                  for _ in range(max((p for p, _ in places), default=0) + 1)]
-        title = f"{self.title} — Bass (linear, no jumps)"
+        title = f"{self.title} — Bass {'tab ' if self.tab else ''}(linear, no jumps)"
         if sheet.fill and title_font.getlength(title) > room:
             title_font = _font(True, int(px(40) * room / title_font.getlength(title)))
         ImageDraw.Draw(pages[0]).text((sheet.margin_x, sheet.margin_top), title, fill="black", font=title_font)

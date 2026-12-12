@@ -17,10 +17,12 @@ from PIL import Image, ImageDraw, ImageFont
 
 from chart_labeler.linear.check import Issue, fix, page_words
 from chart_labeler.linear.compose import DPI, LETTER, Chart, Sheet
-from chart_labeler.linear.draft import draft, page_text, staves_in_pixels
+from chart_labeler.linear.draft import draft, homr_layout, page_text, staves_in_pixels
 from chart_labeler.linear.layout import (dark_mask, deskew, find_scan_staves, find_staves, scan_dark, skew_angle,
                                          systems_in_pixels)
 from chart_labeler.linear.spec import Label, Spec, SpecError, parse
+from chart_labeler.linear.tabstaff import TabStaves
+from chart_labeler.tab import Note, Tab
 from chart_labeler.vector import page_systems, repeat_signs
 
 __all__ = ["Pages", "Result", "SpecError", "linearize", "load_pages", "parse"]
@@ -38,6 +40,8 @@ class Result:
     previews: list[Path] = field(default_factory=list)
     fixed: list[Issue] = field(default_factory=list)  # strip edges moved to keep words and letters whole
     problems: list[Issue] = field(default_factory=list)  # crops the checks could not fix
+    lost: list[Note] = field(default_factory=list)  # notes of the tab whose staff was not found
+    empty: list[tuple[int, int]] = field(default_factory=list)  # page, system without a note in the tab
 
 
 def render_pages(doc: pymupdf.Document) -> dict[int, Image.Image]:
@@ -115,13 +119,14 @@ def _save(pages: list[Image.Image], path: Path, ppi: int, lossless: bool) -> Non
 
 
 def linearize(src: Path, dst: Path, spec: Spec | None, title: str, work: Path,
-              staves: dict[int, list] | None = None, sheet: Sheet = LETTER) -> Result:
+              staves: dict[int, list] | None = None, sheet: Sheet = LETTER, tab: Tab | None = None) -> Result:
     """Writes the linear chart of the labelled PDF src to dst.
 
     Without a spec the play order is drafted from the chart's marks: homr's staves
     (staves, per page, in points) and the PDF's text. The draft and page previews
     marked with system and bar numbers are written to work, for correcting it.
     Strips that would cut off lyrics or note names are stretched (chart_labeler.linear.check).
+    With a tab, its staff is drawn in place of the printed bass staff.
     """
     doc = pymupdf.open(src)
     loaded = load_pages(doc, spec.scan if spec else None)
@@ -129,8 +134,12 @@ def linearize(src: Path, dst: Path, spec: Spec | None, title: str, work: Path,
     result = Result(0, scan)
     if spec is None:
         detected = Chart(images, Spec(scan=scan), scan)
-        drafted = draft(detected, title, staves_in_pixels(staves or {}), angles, page_text(detected, doc),
-                        {} if scan else repeat_signs(doc))
+        read = staves_in_pixels(staves or {})
+        grouping = homr_layout(detected, read, angles) if scan else []
+        if grouping:
+            detected = Chart(images, parse("\n".join(["scan"] + grouping)), scan)
+        drafted = draft(detected, title, read, angles, page_text(detected, doc), {} if scan else repeat_signs(doc))
+        drafted.spec = drafted.spec.replace("\nscan\n", "\n".join(["\nscan"] + grouping) + "\n", 1)
         spec = parse(drafted.spec)
         work.mkdir(parents=True, exist_ok=True)
         result.draft_spec = work / "draft-spec.txt"
@@ -146,6 +155,9 @@ def linearize(src: Path, dst: Path, spec: Spec | None, title: str, work: Path,
             with result.draft_spec.open("a") as f:
                 f.write("// strip edges moved by the crop checks\n" + "\n".join(sorted(set(lines))) + "\n")
         result.previews = write_previews(chart, work / "preview")
+    if tab is not None:
+        chart.tab = TabStaves(chart, tab, angles, DPI / 72)
+        result.lost, result.empty = chart.tab.lost, chart.tab.empty(chart)
     if sheet.fill:
         chart.detail, chart.zoom = _detail(doc, angles), DETAIL
     pages = chart.render(sheet=sheet)

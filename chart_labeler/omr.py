@@ -26,6 +26,7 @@ class Token:
     position: str  # upper, upper2, lower, lower2
     xy: tuple[float, float] | None  # approximate, from model attention
     duration: float = 0.0  # in whole notes; 0 for grace notes and non-notes
+    slur: str = ""  # slurStart, slurStop or both; the model marks ties the same way
 
 
 @dataclass
@@ -200,7 +201,7 @@ def _convert(staff, symbols, to_input) -> list[StaffRead]:
         xy = s.image_coordinates
         duration = float(s.get_duration().fraction) if s.rhythm.startswith(("note", "rest")) else 0.0
         point = (float(xy[0]), float(xy[1])) if xy else None
-        return Token(s.rhythm, s.pitch, s.lift, s.position, point, duration)
+        return Token(s.rhythm, s.pitch, s.lift, s.position, point, duration, s.slur)
 
     def grid_of(points, sl) -> list[tuple[float, list[float]]]:
         out = []
