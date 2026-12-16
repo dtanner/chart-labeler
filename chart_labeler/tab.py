@@ -24,6 +24,8 @@ FRETS = 20
 SPAN = 4  # frets the hand covers without moving
 OCTAVE_UP = 0.8  # cost of a note in another octave than a bass reads it, in frets of hand movement
 OCTAVE_CHANGE = 2.5  # cost of changing the octave between two notes
+LEAP_LOST = 12.0  # cost of playing an octave leap of the chart as the same note twice, or a
+# repeated note of the chart in two octaves
 SEMITONES = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 ALTER = {"": 0, "b": -1, "#": 1, "bb": -2, "x": 2}
 TYPES = {Fraction(2): "breve", Fraction(1): "whole", Fraction(1, 2): "half", Fraction(1, 4): "quarter",
@@ -134,8 +136,7 @@ def _bars(staff: StaffRead, labels: list[tuple[int, Label, Label]], own: bool) -
                 free_at[t.position] = now + _exact(t.duration)
                 if id(t) in by_token:
                     i, mine, final = by_token[id(t)]
-                    letter, octave = mine.pitch[0], int(mine.pitch[1:])
-                    written = 12 * (octave + 1) + SEMITONES[letter] + ALTER[final.text[1:]]
+                    written = _written(mine.pitch, final.text)
                     # A tie is often marked on another note of the chord than the lowest.
                     slurs = [o.slur for o in g if _lower(staff, o) and o.rhythm.startswith("note")]
                     # A bass sounds an octave below what is written, a piano does not.
@@ -163,6 +164,19 @@ def _bars(staff: StaffRead, labels: list[tuple[int, Label, Label]], own: bool) -
             groups.append(group)
     close(None)
     return bars
+
+
+def _written(pitch: str, name: str) -> int:
+    """The written pitch of a note that one reading has as `pitch` and the chart as `name`.
+
+    They differ when the reading missed a change of clef; the same place on the staff is
+    twelve steps higher in the treble clef than in the bass clef.
+    """
+    step = 7 * int(pitch[1:]) + LETTERS.index(pitch[0])
+    off = (LETTERS.index(name[0]) - step) % 7
+    step += {5: 12, 2: -12}.get(off, off if off < 4 else off - 7)
+    octave, letter = divmod(step, 7)
+    return 12 * (octave + 1) + SEMITONES[LETTERS[letter]] + ALTER[name[1:]]
 
 
 def _pair(mine: list[Label], chart: list[Label]) -> list[tuple[int, Label, Label]]:
@@ -352,22 +366,35 @@ def _join_held(bars: list[Bar]) -> None:
 # ---------------------------------------------------------------- strings and frets
 
 
+def _changed(written: int | None, octaves: int) -> bool:
+    """Whether moving `octaves` between two notes `written` apart flattens an octave leap
+    into a repeated note, or turns a repeated note into an octave leap."""
+    if written is None or not octaves:
+        return False
+    return written == 0 or written + 12 * octaves == 0
+
+
 def choose_frets(notes: list[Note]) -> int:
     """Picks the octave, string and fret of every note, and returns how many notes are in a
     higher octave than a bass would read them.
 
     It takes the way through the notes that moves the hand least, low on the neck where it can.
     Notes below the low E have to go up an octave. The notes around them go along when that
-    keeps a run together, but not for long.
+    keeps a run together, or keeps an octave leap from the low note a leap, but not for long.
     """
     if not notes:
         return 0
     # (hand position, octaves up) -> cost, string
     paths: dict[tuple[int, int], tuple[float, int]] = {(1, 0): (0.0, 0)}
     steps: list[dict] = []
+    before: int | None = None  # the pitch of the note before, as a bass reads it
     for n in notes:
+        written = None if before is None else n.midi - before
         options: dict[tuple[int, int], tuple] = {}  # state -> cost, string, fret, state before
-        for up in (-1, 0, 1, 2):
+        octaves = [-1, 0, 1, 2]
+        if n.midi - 12 > OPEN[-1] + FRETS:  # a treble clef passage above the neck comes down further
+            octaves = [(OPEN[-1] + FRETS - n.midi) // 12]
+        for up in octaves:
             for string, tone in enumerate(OPEN):
                 fret = n.midi + 12 * up - tone
                 if not 0 <= fret <= FRETS:
@@ -377,10 +404,12 @@ def choose_frets(notes: list[Note]) -> int:
                     for new in [hand] if fret == 0 else range(max(fret - SPAN + 1, 1), fret + 1):
                         total = (cost + abs(new - hand) + 0.12 * new + 0.02 * (fret - new) * (fret > 0)
                                  + 0.1 * abs(string - last_string) + OCTAVE_UP * abs(up)
-                                 + OCTAVE_CHANGE * abs(up - last_up))
+                                 + OCTAVE_CHANGE * abs(up - last_up)
+                                 + LEAP_LOST * _changed(written, up - last_up))
                         if (new, up) not in options or total < options[new, up][0]:
                             options[new, up] = (total, string, fret, state)
         steps.append(options)
+        before = n.midi
         paths = {state: (o[0], o[1]) for state, o in options.items()}
     state = min(paths, key=lambda s: paths[s][0])
     raised = 0

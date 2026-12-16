@@ -5,7 +5,7 @@ import pytest
 
 from chart_labeler.label import labels_for_staff
 from chart_labeler.omr import Notehead, StaffRead, Token
-from chart_labeler.tab import Note, choose_frets, read_tab, split, to_musicxml
+from chart_labeler.tab import Note, _written, choose_frets, read_tab, split, to_musicxml
 
 LENGTHS = {"1": 1, "2": 0.5, "2.": 0.75, "4": 0.25, "8": 0.125, "12": 1 / 12}
 STEP = {"C": 0, "D": 1, "E": 2, "F": 3, "G": 4, "A": 5, "B": 6}
@@ -165,6 +165,30 @@ def test_frets_give_the_pitch_and_the_hand_stays_put():
     assert all((28, 33, 38, 43)[n.string] + n.fret == n.midi for n in notes)
     used = [n.fret for n in notes if n.fret]
     assert max(used) - min(used) <= 3
+
+
+def test_an_octave_leap_from_below_the_neck_stays_a_leap():
+    # Candy Cane Lane mm. 4-6: a low C, then the C an octave up three times; the low C has to
+    # go up an octave, and the notes after it go along so that the leap is still heard.
+    line = [("F", 29), ("F", 29), ("F", 41), ("F", 29), ("F", 41), ("F", 29), ("F", 41),
+            ("C", 24), ("C", 36), ("C", 36), ("C", 36)] + [("B", 35)] * 4 + [("Bb", 34)] * 4
+    notes = [Note(F(0), F(1, 4), name, midi, True) for name, midi in line]
+    choose_frets(notes)
+    assert [n.midi for n in notes[7:11]] == [36, 48, 48, 48]
+    assert all((28, 33, 38, 43)[n.string] + n.fret == n.midi for n in notes)
+
+
+def test_a_note_above_the_neck_comes_down():
+    note = Note(F(0), F(1), "E", 76, True)
+    choose_frets([note])
+    assert note.midi % 12 == 4 and (28, 33, 38, 43)[note.string] + note.fret == note.midi
+
+
+def test_a_reading_that_missed_the_clef_change():
+    assert _written("G2", "E") == 64  # the bottom line: G in the bass clef, E in the treble clef
+    assert _written("E4", "G") == 43
+    assert _written("B3", "Bb") == 58
+    assert _written("B2", "C") == 48
 
 
 @pytest.mark.parametrize("options, message", [
