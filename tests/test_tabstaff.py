@@ -1,3 +1,4 @@
+from dataclasses import replace
 from fractions import Fraction as F
 from types import SimpleNamespace
 
@@ -49,6 +50,15 @@ def test_a_number_stands_under_its_place_in_the_chart():
     assert abs(columns.mean() + xa - 500) < 4
 
 
+def test_the_tab_grows_with_a_chart_printed_on_larger_pages():
+    c = chart()
+    c.tab = TabStaves(c, Tab([], printed=[note(500, 608)]), {}, 1.0)
+    for t in c.systems[1][0].staves:
+        t.sp = 25.0
+    tab, top = c.tab.strip(c, 1, 0, 55, 1608, 1)
+    assert tab.height == 2 * HEIGHT and top == 32
+
+
 def test_notes_go_to_their_own_system_and_the_rest_is_reported():
     c = chart()
     t = TabStaves(c, Tab([], printed=[note(500, 608), note(500, 800)]), {}, 1.0)
@@ -70,6 +80,19 @@ def test_chord_names_under_the_bass_staff_above_stay_and_its_notes_go():
     ink = np.asarray(clean).min(2) < 128
     assert ink[680:705, 700:712].all()
     assert not ink[614:660, 480:520].any() and not ink[614:640, 900:1100].any()
+
+
+def test_an_accidental_left_of_a_dropped_note_goes_too():
+    im = page()
+    d = ImageDraw.Draw(im)
+    d.rectangle([478, 625, 486, 655], fill="black")  # a natural beside a note under the staff
+    d.ellipse([500, 634, 516, 646], fill="black")
+    d.rectangle([700, 680, 712, 705], fill="black")  # a chord name
+    c = Chart({1: im}, parse("1.0-1.1"), False)
+    c.tab = TabStaves(c, Tab([], printed=[replace(note(508, 608), head=640)]), {}, 1.0)
+    clean, _ = c.tab.without_bass(c, 1, 1, im, 1, 800)
+    ink = np.asarray(clean).min(2) < 128
+    assert not ink[614:670, 470:520].any() and ink[680:705, 700:712].all()
 
 
 def test_turned_follows_deskew():

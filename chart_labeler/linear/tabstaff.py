@@ -19,6 +19,7 @@ from chart_labeler.tab import OPEN, UNSURE, Note, Tab, symbol
 SPACE = 19  # between the lines, in pixels at the layout's size
 ABOVE, STEMS, NAMES, BELOW = 16, 34, 30, 10
 HEIGHT = ABOVE + SPACE * (len(OPEN) - 1) + SPACE // 2 + STEMS + NAMES + BELOW
+USUAL = 12.5  # pixels between the staff lines of a letter-size chart, at most
 RED = (215, 0, 0)
 FLAGS = {"eighth": 1, "16th": 2, "32nd": 3, "64th": 4, "128th": 5}
 
@@ -76,7 +77,10 @@ class TabStaves:
             dot = max(w, h) < 0.8 * bass.sp and any(
                 0 < bx - x < 3 * bass.sp and abs(by + h / 2 - (y - y0)) < 1.2 * bass.sp
                 for x, y in self.heads.get((page, system - 1), []))
-            if area < 12 or tie or dot:
+            accidental = w < 1.6 * bass.sp and 1.5 * bass.sp < h < 4 * bass.sp and any(
+                0.4 * bass.sp < x - (bx + w) < 2 * bass.sp and abs(by + h / 2 - (y - y0)) < 1.2 * bass.sp
+                for x, y in self.heads.get((page, system - 1), []))
+            if area < 12 or tie or dot or accidental:
                 drop.add(i)
         drop.discard(0)
         keep = ink & ~np.isin(parts, list(drop))
@@ -95,48 +99,49 @@ class TabStaves:
         from chart_labeler.linear.compose import _font
 
         sy = chart.systems[page][system]
-        im = Image.new("RGB", ((xb - xa) * z, HEIGHT * z), "white")
+        u = z * max(1.0, sy.staves[-1].sp / USUAL)  # on pages larger than letter size the tab grows with the print
+        im = Image.new("RGB", ((xb - xa) * z, round(HEIGHT * u)), "white")
         d = ImageDraw.Draw(im)
-        top, bottom = ABOVE * z, (ABOVE + SPACE * (len(OPEN) - 1)) * z
+        top, bottom = round(ABOVE * u), round((ABOVE + SPACE * (len(OPEN) - 1)) * u)
         left, right = max(0, sy.x0 - xa) * z, (min(sy.x1, xb) - xa) * z
         for line in range(len(OPEN)):
-            y = top + line * SPACE * z
-            d.line([left, y, right, y], fill=(130, 130, 130), width=z)
+            y = top + line * SPACE * u
+            d.line([left, y, right, y], fill=(130, 130, 130), width=round(u))
         inner = [(b[0] + b[1]) / 2 for b in sy.bars if b[1] < sy.x1 - 80]  # the last one is the staff's end
         for x in [sy.x0] + inner + [sy.x1]:
             if xa <= x <= xb:
-                at = min(max(round((x - xa) * z), z), im.width - 2 * z)
-                d.line([at, top, at, bottom], fill="black", width=2 * z)
+                at = min(max(round((x - xa) * z), z), im.width - 2 * round(u))
+                d.line([at, top, at, bottom], fill="black", width=2 * round(u))
         if xa <= sy.x0:
             for i, letter in enumerate("TAB"):
-                d.text((left + 14 * z, top + (i + 0.5) * SPACE * z), letter, fill="black", font=_font(True, 18 * z),
+                d.text((left + 14 * u, top + (i + 0.5) * SPACE * u), letter, fill="black", font=_font(True, round(18 * u)),
                        anchor="mm")
 
-        fret_font = _font(True, 25 * z)
+        fret_font = _font(True, round(25 * u))
         here = sorted(((x, n) for x, n in self.notes.get((page, system), []) if xa <= x < xb), key=lambda p: p[0])
         for i, (x, n) in enumerate(here):
             at = (x - xa) * z
-            y = top + (len(OPEN) - 1 - n.string) * SPACE * z
+            y = top + (len(OPEN) - 1 - n.string) * SPACE * u
             colour = "black" if n.sure else UNSURE
             text = f"({n.fret})" if n.held else str(n.fret)
             x0, y0, x1, y1 = d.textbbox((at, y), text, font=fret_font, anchor="mm")
             d.rectangle([x0 - z, y0 - z, x1 + z, y1 + z], fill="white")
             d.text((at, y), text, fill=colour, font=fret_font, anchor="mm")
-            self._length(d, n, at, bottom + (SPACE // 2 + 4) * z, z)
+            self._length(d, n, at, bottom + (SPACE // 2 + 4) * u, u)
             if n.held:
                 continue
             # Names of close notes shrink rather than touch.
             room = min([abs(o - x) for o, m in here[max(0, i - 1):i] + here[i + 1:i + 2] if not m.held], default=99)
             name = n.name + ("" if n.sure else "?")
             size = 25
-            while size > 13 and _font(True, size).getlength(name) > room - 2:
+            while size > 13 and _font(True, size).getlength(name) * u / z > room - 2:
                 size -= 1
-            d.text((at, bottom + (SPACE // 2 + STEMS + NAMES // 2) * z), name, fill=RED if n.sure else UNSURE,
-                   font=_font(True, size * z), anchor="mm")
+            d.text((at, bottom + (SPACE // 2 + STEMS + NAMES // 2) * u), name, fill=RED if n.sure else UNSURE,
+                   font=_font(True, round(size * u)), anchor="mm")
         return im, top
 
     @staticmethod
-    def _length(d: ImageDraw.ImageDraw, n: Note, x: float, y: float, z: int) -> None:
+    def _length(d: ImageDraw.ImageDraw, n: Note, x: float, y: float, z: float) -> None:
         from chart_labeler.linear.compose import _font
 
         shape = symbol(n.length) if n.timed and n.length > Fraction(0) else None
@@ -145,15 +150,15 @@ class TabStaves:
         kind, dots, actual, _ = shape
         foot = y + 24 * z
         if kind not in ("whole", "breve"):
-            d.line([x, y + (12 if kind == "half" else 0) * z, x, foot], fill="black", width=2 * z)
+            d.line([x, y + (12 if kind == "half" else 0) * z, x, foot], fill="black", width=round(2 * z))
         for flag in range(FLAGS.get(kind, 0)):
             at = foot - flag * 6 * z
-            d.line([x, at, x + 9 * z, at - 7 * z], fill="black", width=3 * z)
+            d.line([x, at, x + 9 * z, at - 7 * z], fill="black", width=round(3 * z))
         for dot in range(dots):
             cx = x + (8 + 7 * dot) * z
             d.ellipse([cx - 2 * z, foot - 18 * z, cx + 2 * z, foot - 14 * z], fill="black")
         if actual > 1:
-            d.text((x - 7 * z, foot - 5 * z), str(actual), fill="black", font=_font(False, 13 * z), anchor="mm")
+            d.text((x - 7 * z, foot - 5 * z), str(actual), fill="black", font=_font(False, round(13 * z)), anchor="mm")
 
 
 def _on_print(ink: np.ndarray, sy) -> list[tuple[int, int]]:
