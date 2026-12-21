@@ -81,6 +81,13 @@ def test_linear_output_goes_to_a_linear_folder_beside_the_input(tmp_path):
     assert _jobs([a], tmp_path / "out", linear=True) == [(a, tmp_path / "out" / "song.pdf")]
 
 
+def test_a_chords_tab_has_a_name_of_its_own(tmp_path):
+    a = tmp_path / "song.pdf"
+    a.write_bytes(b"")
+    assert _jobs([a], None, tab=True, chords=True) == [(a, tmp_path / "song (bass tab, chords).musicxml")]
+    assert _jobs([a], None, linear=True, shape="tab, chords") == [(a, tmp_path / "linear" / "song (linear, tab, chords).pdf")]
+
+
 def test_linear_outputs_of_a_chart_and_its_labelled_copy_would_clash(tmp_path):
     for name in ("song.pdf", "song (bass notes).pdf"):
         (tmp_path / name).write_bytes(b"")

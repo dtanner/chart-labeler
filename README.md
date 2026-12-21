@@ -93,6 +93,37 @@ not always marked. The command names the lines of the chart that have no bass no
 tab. The bass line is the one in the chart, usually the piano's left hand, which may not be
 what the bass plays on a recording. Hand-written notes near the staves can be cut off.
 
+### Inversions and `--chords`
+
+A piano's left hand often plays a chord over its 3rd or 5th rather than its root: under a
+C chord it plays E or G. On bass that can sound as if the song were in another key. Where the
+PDF has its chord names as text (most charts from Musicnotes or notation software do; scans
+do not), the tab run lists the bars where the piano's lowest note is not the chord's bass
+note, which is the note after a slash (`A/E`: E), or else the root.
+
+```sh
+chart-labeler --linear --tab --chords "/path/to/song.pdf"   # writes "song (linear, tab, chords).pdf"
+```
+
+`--chords` plays the bass note of each chord name instead of the piano's left hand: where the
+name stands, and again on the first beat of each bar the chord goes on into. It is a plain
+line that fits the band's chords, low on the neck. The chord names come from the PDF's own
+text, so a mistake there, or a name of a scan's hidden text layer that stands a little off,
+goes into the tab. Where you would rather play the root under a slash chord, as A under
+`A/E`, play the root: the tab follows the chart.
+
+Other things to check on a new song, learnt from correcting tabs by hand:
+
+- **A tab that "sounds in the wrong key"**: check the inversions first, then try `--chords`.
+- **A piano left hand that doubles the melody** (busy runs in the tab): play the chord's bass
+  note instead, `--chords`, or only the first note of each bar.
+- **A recording sounds different**: the chart's bass line is an arrangement. A MIDI or Guitar
+  Pro file of the original recording is a better source for those bars.
+- **Words printed after the music** as a block of verses are not put under the repeats; the
+  repeats show the first verse's words.
+- **Scans** may need their barlines given in a `--spec` (below), and other staves such as an
+  alto or a violin part read as bass; look for notes that do not fit the chord.
+
 ### For MuseScore
 
 `--tab` without `--linear` writes `song (bass tab).musicxml`, only the bass line. Open it
