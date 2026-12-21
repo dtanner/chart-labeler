@@ -9,7 +9,7 @@ as a picture beside the letter (Musicnotes does) is told apart by its shape.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 
 import numpy as np
@@ -304,5 +304,42 @@ def chord_tab(tab: Tab, chords: list[Chord]) -> Tab:
             now = c
         if here:
             now = here[-1][1]
+    printed = [n for b in bars for n in b.notes]
+    return Tab(bars, choose_frets(printed), [], printed)
+
+
+def simple_tab(tab: Tab, chords: list[Chord]) -> Tab:
+    """The piano's bass line made simpler: the first note of each bar, and a note where the chord
+    changes within the bar. Without chord names, a change is a new bass note half way through
+    the bar. Each note is held until the next one."""
+    changes: dict[int, set[Fraction]] = {}
+    before: Chord | None = None
+    for c, i, onset in place(tab, chords):
+        if onset and (before is None or pitch_class(before.bass) != pitch_class(c.bass)):
+            changes.setdefault(i, set()).add(onset)
+        before = c
+    bars: list[Bar] = []
+    for i, old in enumerate(tab.bars):
+        bar = replace(old, notes=[], words=list(old.words), used=set(old.used))
+        bars.append(bar)
+        if not old.notes:
+            continue
+        first = min(old.notes, key=lambda n: n.onset)
+        full = old.length or old.expected
+        if chords:
+            wanted = changes.get(i, set())
+        else:
+            half = next((n for n in old.notes if n.onset == full / 2 and not n.held), None)
+            wanted = {half.onset} if half and half.midi % 12 != first.midi % 12 else set()
+        kept = [first] + [n for n in old.notes if n is not first and n.onset in wanted and not n.held]
+        for k, n in enumerate(kept):
+            end = kept[k + 1].onset if k + 1 < len(kept) else full
+            bar.notes.append(replace(n, length=end - n.onset))
+    # A note tied over from one the line now leaves out is plucked.
+    last: Note | None = None
+    for bar in bars:
+        for n in bar.notes:
+            n.held = n.held and last is not None and last.midi == n.midi
+            last = n
     printed = [n for b in bars for n in b.notes]
     return Tab(bars, choose_frets(printed), [], printed)

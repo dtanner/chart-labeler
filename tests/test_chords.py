@@ -3,7 +3,7 @@ from fractions import Fraction as F
 import pymupdf
 import pytest
 
-from chart_labeler.chords import chord_tab, inversions, parse, place, read_chords
+from chart_labeler.chords import chord_tab, inversions, parse, place, read_chords, simple_tab
 from chart_labeler.tab import Bar, Note, Tab
 
 
@@ -76,3 +76,19 @@ def test_the_chords_tab_plays_each_chords_bass_once_per_bar_low_on_the_neck():
     assert played == [[("C", 0, F(1, 2)), ("B", F(1, 2), F(1, 2))], [("B", 0, F(1, 2)), ("F", F(1, 2), F(1, 2))]]
     assert all(n.fret <= 4 for n in tab.notes)
     assert tab.printed[1].x == pytest.approx(211)
+
+
+def test_the_simple_line_keeps_each_bars_first_note_and_a_new_chords_bass():
+    doc = pdf_with([(108, 200, "C"), (208, 200, "G7"), (318, 200, "C"), (418, 200, "F")])
+    tab = simple_tab(two_bars(), read_chords(doc))
+    played = [[(n.name, n.onset, n.length) for n in b.notes] for b in tab.bars]
+    assert played == [[("C", 0, F(1, 2)), ("G", F(1, 2), F(1, 2))], [("E", 0, F(1, 2)), ("F", F(1, 2), F(1, 2))]]
+    assert len(two_bars().notes) == 6  # the chart's own line is left as it was
+
+
+def test_without_chord_names_the_simple_line_keeps_a_new_note_half_way():
+    tab = simple_tab(two_bars(), [])
+    assert [[n.name for n in b.notes] for b in tab.bars] == [["C", "G"], ["E", "F"]]
+    same = two_bars()
+    same.bars[1].notes[1].midi, same.bars[1].notes[1].name = 40, "E"
+    assert [n.name for n in simple_tab(same, []).bars[1].notes] == ["E"]

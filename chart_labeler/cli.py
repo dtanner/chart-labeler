@@ -222,14 +222,15 @@ def song_name(src: Path) -> str:
 
 
 def _jobs(sources: list[Path], output: Path | None, linear: bool = False, shape: str = "",
-          tab: bool = False, chords: bool = False) -> list[tuple[Path, Path]]:
+          tab: bool = False, chords: bool = False, simple: bool = False) -> list[tuple[Path, Path]]:
     """Pairs every input with its output file, or exits before any work is done.
 
     shape ("ipad") goes into the names, so that the versions of a song
     can lie side by side.
     """
     suffix = f"{LABELLED_SUFFIX[:-1]}, {shape})" if shape else LABELLED_SUFFIX
-    ending = f" (bass tab{', chords' if chords else ''}){TAB_FORMAT}" if tab else f"{suffix}.pdf"
+    kind = ", chords" if chords else ", simple" if simple else ""
+    ending = f" (bass tab{kind}){TAB_FORMAT}" if tab else f"{suffix}.pdf"
     jobs = []
     for src in sources:
         if not src.is_file():
@@ -277,11 +278,11 @@ def _readings(src: Path, work: Path, fast: bool, all_voices: bool) -> tuple[list
     return labels, readings
 
 
-def _song_tab(src: Path, labels, readings, chords: bool):
-    """The tab of a song: the piano's bass line, or with `chords` the bass notes of its chord
-    names. Says where the piano's bass is not the chord's bass, which can make a tab sound
+def _song_tab(src: Path, labels, readings, chords: bool, simple: bool = False):
+    """The tab of a song: the piano's bass line, with `simple` one or two notes of it a bar, or
+    with `chords` the bass notes of its chord names. Says where the piano's bass is not the chord's bass, which can make a tab sound
     as if it were in another key. None when there is nothing to write."""
-    from chart_labeler.chords import chord_tab, inversions, read_chords
+    from chart_labeler.chords import chord_tab, inversions, read_chords, simple_tab
     from chart_labeler.tab import read_tab
 
     tab = read_tab(labels, readings)
@@ -292,6 +293,8 @@ def _song_tab(src: Path, labels, readings, chords: bool):
             return None
         return chord_tab(tab, names)
     off, struck = inversions(tab, names)
+    if simple:
+        tab = simple_tab(tab, names)
     if struck >= MIN_CHORDS and off:
         bars = sorted({o.bar for o in off})
         print(f"  Under {len(off)} of {struck} chord names the piano's lowest note is not the chord's bass note "
@@ -302,13 +305,14 @@ def _song_tab(src: Path, labels, readings, chords: bool):
     return tab
 
 
-def _tab(jobs: list[tuple[Path, Path]], fast: bool, all_voices: bool, chords: bool = False) -> None:
+def _tab(jobs: list[tuple[Path, Path]], fast: bool, all_voices: bool, chords: bool = False,
+         simple: bool = False) -> None:
     from chart_labeler.tab import to_musicxml
 
     for src, dst in jobs:
         print(f"Reading {src.name}", file=sys.stderr)
         labels, readings = _readings(src, work_dir(src, fast, all_voices), fast, all_voices)
-        tab = _song_tab(src, labels, readings, chords)
+        tab = _song_tab(src, labels, readings, chords, simple)
         if tab is None:
             continue
         if not tab.notes:
@@ -378,7 +382,7 @@ def _ipad(jobs: list[tuple[Path, Path]], fast: bool, all_voices: bool) -> None:
 
 
 def _linear(jobs: list[tuple[Path, Path]], spec_path: Path | None, fast: bool, all_voices: bool,
-            ipad: bool = False, with_tab: bool = False, chords: bool = False) -> None:
+            ipad: bool = False, with_tab: bool = False, chords: bool = False, simple: bool = False) -> None:
     from chart_labeler.ipad import PORTRAIT, PPI
     from chart_labeler.linear import SpecError, linearize, parse
     from chart_labeler.linear.compose import LETTER, screen_sheet
@@ -398,7 +402,7 @@ def _linear(jobs: list[tuple[Path, Path]], spec_path: Path | None, fast: bool, a
         tab = None
         if with_tab:  # the strips come from the chart as it is: the tab has the note names
             labels, readings = _readings(src, work, fast, all_voices)
-            tab = _song_tab(src, labels, readings, chords)
+            tab = _song_tab(src, labels, readings, chords, simple)
             if tab is None:
                 continue
             labelled, staves = src, {} if has_music_font(pymupdf.open(src)) else dict(enumerate(readings[0], start=1))
@@ -450,6 +454,7 @@ what each choice writes:
   chart-labeler --linear --tab --ipad song.pdf  the same on pages for an iPad
   chart-labeler --tab song.pdf                  only the tab, as a MusicXML file for MuseScore
   chart-labeler --linear --tab --chords song.pdf  a tab of the chord names' bass notes instead of the piano's
+  chart-labeler --linear --tab --simple song.pdf  the piano's bass line with one or two notes a bar
 
 Orange marks what is uncertain, but a note or rhythm that is not marked can be wrong too.
 """
@@ -484,9 +489,16 @@ def main() -> None:
                         help="with --tab: play the bass note of each printed chord name (the note after a slash, "
                              "else the root), once per chord and bar, instead of the piano's left hand. "
                              "Needs chord names in the PDF's text")
+    parser.add_argument("--simple", action="store_true",
+                        help="with --tab: a simpler bass line, the piano's first note of each bar and one where the "
+                             "chord changes, each held until the next")
     args = parser.parse_args()
     if args.chords and not args.tab:
         parser.error("--chords goes with --tab")
+    if args.simple and not args.tab:
+        parser.error("--simple goes with --tab")
+    if args.simple and args.chords:
+        parser.error("--simple and --chords are two different bass lines; choose one")
     if args.tab and args.ipad and not args.linear:
         parser.error("--tab --ipad needs --linear as well")
     if args.spec and not args.linear:
@@ -499,13 +511,13 @@ def main() -> None:
         parser.error("--tab alone writes a MusicXML file, not a PDF; add --linear for a PDF")
     jobs = _jobs(args.pdf, args.output, linear=args.linear,
                  shape=", ".join(["tab"] * (args.tab and args.linear) + ["chords"] * (args.chords and args.linear)
-                                 + ["ipad"] * args.ipad),
-                 tab=args.tab and not args.linear, chords=args.chords)
+                                 + ["simple"] * (args.simple and args.linear) + ["ipad"] * args.ipad),
+                 tab=args.tab and not args.linear, chords=args.chords, simple=args.simple)
     if args.tab and not args.linear:
-        _tab(jobs, args.fast, args.all_voices, args.chords)
+        _tab(jobs, args.fast, args.all_voices, args.chords, args.simple)
         return
     if args.linear:
-        _linear(jobs, args.spec, args.fast, args.all_voices, args.ipad, args.tab, args.chords)
+        _linear(jobs, args.spec, args.fast, args.all_voices, args.ipad, args.tab, args.chords, args.simple)
         return
     if args.ipad:
         _ipad(jobs, args.fast, args.all_voices)

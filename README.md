@@ -112,11 +112,24 @@ text, so a mistake there, or a name of a scan's hidden text layer that stands a 
 goes into the tab. Where you would rather play the root under a slash chord, as A under
 `A/E`, play the root: the tab follows the chart.
 
-Other things to check on a new song, learnt from correcting tabs by hand:
+### A simpler line: `--simple`
+
+```sh
+chart-labeler --linear --tab --simple "/path/to/song.pdf"   # writes "song (linear, tab, simple).pdf"
+```
+
+`--simple` keeps the piano's bass line but thins it: the first note of each bar, and the note
+where the chord changes within the bar (from the chord names; without them, a new bass note
+half way through the bar). Each note is held until the next. It has about half the notes or
+fewer. It follows the piano, inversions included; `--chords` follows the chord names.
+
+### Checking a new song
+
+Things to check, learnt from correcting tabs by hand:
 
 - **A tab that "sounds in the wrong key"**: check the inversions first, then try `--chords`.
 - **A piano left hand that doubles the melody** (busy runs in the tab): play the chord's bass
-  note instead, `--chords`, or only the first note of each bar.
+  note instead, `--chords`, or a thinner line, `--simple`.
 - **A recording sounds different**: the chart's bass line is an arrangement. A MIDI or Guitar
   Pro file of the original recording is a better source for those bars.
 - **Words printed after the music** as a block of verses are not put under the repeats; the

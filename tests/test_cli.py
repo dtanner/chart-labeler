@@ -85,6 +85,7 @@ def test_a_chords_tab_has_a_name_of_its_own(tmp_path):
     a = tmp_path / "song.pdf"
     a.write_bytes(b"")
     assert _jobs([a], None, tab=True, chords=True) == [(a, tmp_path / "song (bass tab, chords).musicxml")]
+    assert _jobs([a], None, tab=True, simple=True) == [(a, tmp_path / "song (bass tab, simple).musicxml")]
     assert _jobs([a], None, linear=True, shape="tab, chords") == [(a, tmp_path / "linear" / "song (linear, tab, chords).pdf")]
 
 
