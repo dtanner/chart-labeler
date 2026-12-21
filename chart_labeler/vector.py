@@ -542,6 +542,31 @@ class Page:
                 and c.height < 2 * st.sp]
 
 
+def _rejoin_chords(staves: list[Staff], by_staff: dict[int, list[Glyph]],
+                   vertical: list[tuple[float, float, float]]) -> None:
+    """Gives the low notes of a chord back to its staff where they hang closer to the staff below.
+
+    Notes between two staves go to the upper one when a stem joins them to its notes and to none
+    on or under the lower staff's top line."""
+    def on(stem, g: Glyph, sp: float) -> bool:
+        x, y0, y1 = stem
+        return min(abs(x - g.x0), abs(x - g.x1)) < 0.4 * sp and y0 - 0.7 * sp <= g.y <= y1 + 0.7 * sp
+
+    for i, st in enumerate(staves):
+        heads = [g for g in by_staff[i] if g.code in NOTEHEADS]
+        for g in [g for g in heads if g.y < st.top - 0.75 * st.sp]:
+            above = [k for k, o in enumerate(staves) if o.bot < g.y and o.x0 <= g.cx <= o.x1]
+            if not above:
+                continue
+            k = max(above, key=lambda a: staves[a].bot)
+            for stem in (v for v in vertical if v[2] - v[1] > 1.5 * st.sp and on(v, g, st.sp)):
+                if (any(on(stem, h, st.sp) for h in by_staff[k] if h.code in NOTEHEADS)
+                        and not any(on(stem, h, st.sp) for h in heads if h.y >= st.top - 0.75 * st.sp)):
+                    by_staff[i].remove(g)
+                    by_staff[k].append(g)
+                    break
+
+
 def read_page(page: pymupdf.Page) -> Page | None:
     glyphs = music_glyphs(page)
     if not any(g.code in NOTEHEADS for g in glyphs):
@@ -563,6 +588,7 @@ def read_page(page: pymupdf.Page) -> Page | None:
         by_staff[staves.index(st)].append(g)
     if stray > 2:
         return None  # noteheads off every staff found: the staves were not all found
+    _rejoin_chords(staves, by_staff, vertical)
     _mark_braces(staves, glyphs, filled)
     heads = [g for g in glyphs if g.code in NOTEHEADS]
     _find_barlines(staves, vertical, heads)

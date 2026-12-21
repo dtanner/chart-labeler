@@ -10,7 +10,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from chart_labeler.vector import Glyph, _columns, has_music_font, read_document, repeat_signs
+from chart_labeler.vector import Glyph, Staff, _columns, _rejoin_chords, has_music_font, read_document, repeat_signs
 
 FIXTURES = Path(__file__).parent / "fixtures"
 PAGES = ["lc4945807-p1", "lc6910703-p1", "lc6421659-p1", "lc6162644-p1"]
@@ -96,3 +96,13 @@ def test_a_unison_of_two_voices_with_different_heads_is_one_chord():
     assert len(_columns([black, half], sp, lambda g: stems[id(g)])) == 1
     # The same pitch struck again in one voice is two notes.
     assert len(_columns([black, half], sp, lambda g: "down")) == 2
+
+
+def test_a_low_chord_note_near_the_staff_below_stays_with_its_chord():
+    treble = Staff([100, 105, 110, 115, 120], 0, 200)
+    bass = Staff([145, 150, 155, 160, 165], 0, 200)
+    chord, low = Glyph(0xE0A4, 50, 55, 118, 20), Glyph(0xE0A4, 50, 55, 134, 20)
+    own, high = Glyph(0xE0A4, 90, 95, 150, 20), Glyph(0xE0A4, 90, 95, 137, 20)  # a chord of the lower staff
+    staves = {0: [chord], 1: [low, own, high]}
+    _rejoin_chords([treble, bass], staves, [(55, 100, 134), (95, 120, 150)])
+    assert staves == {0: [chord, low], 1: [own, high]}
