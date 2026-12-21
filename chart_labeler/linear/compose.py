@@ -157,6 +157,7 @@ class Chart:
         self.spec, self.scan = spec, scan
         self.detail, self.zoom = self.images.__getitem__, 1  # the page pictures strips are cut from, and their scale
         self.title = spec.title or ""
+        self.keep_piano = False  # keep both staves of a system without a voice
         self.tab = None  # a tabstaff.TabStaves to draw instead of the bass staves
         self.staves: dict[int, list[Staff]] = {}  # every staff of a page, top to bottom
         self.systems: dict[int, list[System]] = {}
@@ -246,7 +247,8 @@ class Chart:
     # ------------------------------------------------------------ cropping
 
     def keep_for(self, p: int, s: int) -> list[int]:
-        """Which staves of a system to keep: all but the piano treble (second from the bottom)."""
+        """Which staves of a system to keep: all but the piano treble (second from the bottom).
+        With keep_piano the treble stays where there is no voice above it."""
         n = len(self.systems[p][s].staves)
         if (p, s) in self.spec.keep_system:
             return self.spec.keep_system[(p, s)]
@@ -255,7 +257,7 @@ class Chart:
         if n >= 3:
             return [i for i in range(n) if i != n - 2]
         if n == 2:
-            return [1]
+            return [0, 1] if self.keep_piano else [1]
         return [0]
 
     def _ink_for(self, p: int, s: int) -> tuple[_Ink, int, int]:
@@ -373,7 +375,7 @@ class Chart:
         im, ink, z = self.detail(seg.page), self.ink[seg.page], self.zoom
         xa, xb = self.xspan(seg)
         bands = self.bands(seg.page, seg.system)
-        if self.tab and len(bands) > 1:
+        if self.tab and len(bands) > 1 and self.keep_for(seg.page, seg.system)[0] == 0:
             im, top = self.tab.without_bass(self, seg.page, seg.system, im, z, bands[0][0])
             bands[0] = (top, *bands[0][1:])
         if self.scan:

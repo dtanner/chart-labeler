@@ -135,7 +135,22 @@ def barlines(m: np.ndarray, system: System) -> list[tuple[int, int]]:
         if any(np.mean([m[s.top : s.bot + 1, x].mean() for s in st]) > 0.5 for x in others):
             continue
         out.append((a, b))
-    return out
+    return _through_gaps(m, st, out, x1)
+
+
+def _through_gaps(m: np.ndarray, staves: list[Staff], bars: list[tuple[int, int]], x1: int) -> list[tuple[int, int]]:
+    """The bars without the stems of chords that happen to cross every staff: where the line that
+    ends the system runs on between two staves, as in piano music, every barline does."""
+    if not bars or bars[-1][1] < x1 - 30:
+        return bars
+    for above, below in zip(staves, staves[1:]):
+        gap = m[above.bot + 1 : below.top]
+        if not len(gap):
+            continue
+        joined = [gap[:, a : b + 1].mean(0).max() > 0.9 for a, b in bars]
+        if joined[-1]:
+            bars = [bar for bar, j in zip(bars, joined) if j]
+    return bars
 
 
 def systems_in_pixels(drawn: list, k: float) -> list[System]:

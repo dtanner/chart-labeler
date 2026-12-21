@@ -74,7 +74,8 @@ chart-labeler --linear --tab "/path/to/song.pdf"          # add --ipad for an iP
 
 This writes `linear/song (linear, tab).pdf`: the vocal staff with its lyrics and chord
 names as printed, and under it the bass line as a tab staff in place of the piano's
-staves. As in every linear chart (below), repeats and jumps are written out.
+staves. Where nobody sings (an intro or ending printed for piano alone), the piano's upper
+staff stands above the tab instead. As in every linear chart (below), repeats and jumps are written out.
 
 - Each fret number stands where its note is printed, so it lines up with the words.
 - A number in brackets, `(3)`, is held over, not plucked again.

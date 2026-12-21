@@ -95,6 +95,34 @@ def test_an_accidental_left_of_a_dropped_note_goes_too():
     assert not ink[614:670, 470:520].any() and ink[680:705, 700:712].all()
 
 
+def piano_page():
+    im = Image.new("RGB", (1700, 800), "white")
+    d = ImageDraw.Draw(im)
+    for top in (300, 450):
+        for i in range(5):
+            d.line([100, top + 12 * i, 1600, top + 12 * i], fill="black", width=2)
+        d.line([500, top - 5, 500, top + 55], fill="black", width=3)  # stems across each staff
+    for x in (100, 800, 1600):
+        d.line([x, 300, x, 498], fill="black", width=3)
+    return im
+
+
+def test_a_line_for_piano_alone_keeps_its_upper_staff_over_the_tab():
+    c = Chart({1: piano_page()}, parse("1.0"), False)
+    assert c.keep_for(1, 0) == [1]
+    c.keep_piano = True
+    c.tab = TabStaves(c, Tab([], printed=[note(500, 498)]), {}, 1.0)
+    (upper, _), (tab, _) = c.piece(Segment(1, 0, None, None))
+    assert tab.height == HEIGHT and upper.width == tab.width
+    assert (np.asarray(upper).min(2) < 128).any()
+
+
+def test_stems_across_both_staves_are_not_barlines():
+    c = Chart({1: piano_page()}, parse("1.0"), False)
+    assert len(c.systems[1][0].bars) == 2
+    assert c.nbars(1, 0) == 2
+
+
 def test_turned_follows_deskew():
     im = Image.new("RGB", (800, 600), "white")
     ImageDraw.Draw(im).ellipse([595, 95, 605, 105], fill="black")

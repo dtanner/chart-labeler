@@ -148,6 +148,8 @@ def linearize(src: Path, dst: Path, spec: Spec | None, title: str, work: Path,
         result.notes = drafted.notes
     chart = Chart(images, spec, scan)
     chart.title = spec.title or title
+    # A tab has no rests or chord names of its own: where nobody sings, the piano's upper staff shows them.
+    chart.keep_piano = tab is not None
     result.fixed, result.problems = fix(chart, page_words(chart, doc))
     if result.draft_spec:
         lines = [i.spec_line() for i in result.fixed]
