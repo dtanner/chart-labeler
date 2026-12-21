@@ -448,13 +448,16 @@ def _prepare() -> None:
 
 EXAMPLES = """\
 what each choice writes:
-  chart-labeler song.pdf                        the chart with its bass notes named
-  chart-labeler --linear song.pdf               the same without jumps: voice and bass staves in playing order
-  chart-labeler --linear --tab song.pdf         voice staff, lyrics and chord names, with bass tab underneath
-  chart-labeler --linear --tab --ipad song.pdf  the same on pages for an iPad
-  chart-labeler --tab song.pdf                  only the tab, as a MusicXML file for MuseScore
-  chart-labeler --linear --tab --chords song.pdf  a tab of the chord names' bass notes instead of the piano's
+  chart-labeler song.pdf                          the chart with its bass notes named
+  chart-labeler --linear song.pdf                 the same without jumps: voice and bass staves in playing order
+  chart-labeler --linear --tab song.pdf           voice staff, lyrics and chord names, with bass tab underneath
+  chart-labeler --linear --tab --ipad song.pdf    the same on pages for an iPad
+  chart-labeler --tab song.pdf                    only the tab, as a MusicXML file for MuseScore
   chart-labeler --linear --tab --simple song.pdf  the piano's bass line with one or two notes a bar
+  chart-labeler --linear --tab --chords song.pdf  the chord names' bass notes instead of the piano's
+
+which bass line: start with the piano's. Too busy but sounds right: --simple.
+Sounds in the wrong key, or many inversions reported: --chords. (README: "Which bass line?")
 
 Orange marks what is uncertain, but a note or rhythm that is not marked can be wrong too.
 """

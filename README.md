@@ -93,6 +93,37 @@ not always marked. The command names the lines of the chart that have no bass no
 tab. The bass line is the one in the chart, usually the piano's left hand, which may not be
 what the bass plays on a recording. Hand-written notes near the staves can be cut off.
 
+### Which bass line?
+
+The tab can play one of three lines. Each is a separate file, so you can make all three
+and play whichever suits the song. Once the chart has been read, each extra version takes
+seconds.
+
+| Option | Plays | Notes a bar | Inversions | Needs chord names |
+| --- | --- | --- | --- | --- |
+| *(none)* | the piano's left hand, as printed | all of them | as the piano plays them | no |
+| `--simple` | the piano's left hand, thinned | one or two | as the piano plays them | no, but uses them |
+| `--chords` | the bass note of each chord name | one per chord | no: the root, or the note after a slash | yes |
+
+The tab run says when the piano often plays inversions ("Under 12 of 40 chord names the
+piano's lowest note is not the chord's bass note…"). That report helps you choose:
+
+- **Start without an option.** If the piano's bass line sounds good on bass and you can
+  keep up with it, it is the arranger's line and the most faithful one.
+- **Too many notes, but it sounds right**: `--simple`. It keeps the piano's own notes,
+  so it keeps the arranger's choices, inversions included, with fewer of them.
+- **It sounds in the wrong key, or the report lists many inversions**: `--chords`. It plays
+  what a bass player in a band would play from the chord names, and it fits the guitar and
+  keys whatever the piano's left hand does. If the piano plays B under an Em chord and E
+  under a C chord, `--chords` plays E and C.
+- **The piano's left hand doubles the melody** (busy runs, notes jumping by more than an
+  octave): `--chords`. `--simple` would keep the first note of each run, which is still
+  the melody.
+- **No chord names in the PDF** (most scans): only the piano's line and `--simple` can be
+  made. `--simple` then keeps a new bass note halfway through the bar where there is one.
+- **You know the recording**: none of the three is the recorded bass part. Where it
+  matters, a MIDI or Guitar Pro file of the recording is the better source.
+
 ### Inversions and `--chords`
 
 A piano's left hand often plays a chord over its 3rd or 5th rather than its root: under a
@@ -197,7 +228,7 @@ and bar numbers) and run again with `--spec` pointing at it. Spec lines look
 like this:
 
 ```
-title: A Holly Jolly Christmas
+title: My Song
 // page 2 system 0 through page 5 system 0
 2.0-5.0
 // a line starting with # becomes a blue label row

@@ -4,7 +4,7 @@ Systems are numbered per page from 0, bars per system from 0; pages from 1.
 Every kind of line, each followed here by what it means (a spec holds only
 the left part; explanations go on lines of their own starting with //):
 
-    title: A Holly Jolly Christmas
+    title: My Song
     scan                         treat the pages as scans (noscan: as born-digital)
     group p2: 3 3 3 3            staves per system on page 2 (0 = drop a false staff)
     addstaff p5: 370 505         add staves the detector missed (top y, px at 200 dpi)

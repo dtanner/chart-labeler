@@ -168,7 +168,7 @@ def test_frets_give_the_pitch_and_the_hand_stays_put():
 
 
 def test_an_octave_leap_from_below_the_neck_stays_a_leap():
-    # Candy Cane Lane mm. 4-6: a low C, then the C an octave up three times; the low C has to
+    # A low C, then the C an octave up three times; the low C has to
     # go up an octave, and the notes after it go along so that the leap is still heard.
     line = [("F", 29), ("F", 29), ("F", 41), ("F", 29), ("F", 41), ("F", 29), ("F", 41),
             ("C", 24), ("C", 36), ("C", 36), ("C", 36)] + [("B", 35)] * 4 + [("Bb", 34)] * 4
